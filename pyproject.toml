@@ -1,0 +1,60 @@
+[project]
+name = "dsa-assistant"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.0",
+    "asyncpg>=0.30.0",
+    "fastapi>=0.143.1",
+    "pydantic-settings>=2.0.0",
+    "sqlalchemy[asyncio]>=2.1.4",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15.0",
+    "ruff>=0.11.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "alembic"]
+# Миграции генерирует Alembic — их стиль не линтуем
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E", # ошибки pycodestyle
+    "W", # предупреждения pycodestyle
+    "F", # pyflakes
+    "I", # сортировка импортов
+    "UP", # современный синтаксис
+    "B", # flake8-bugbear
+    "N", # pep8-naming
+    "ASYNC", # flake8-async
+    "RUF", # правила самого Ruff
+]
+
+ignore = [
+    # RUF001-RUF003 конфликтуют с русскими комментариями и строками
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["dsa_assistant"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+# Без аргументов mypy проверяет весь проект: `uv run mypy`
+files = ["src", "alembic"]
+strict = true
+warn_unreachable = true
+exclude = ["alembic/versions"]
+
+[[tool.mypy.overrides]]
+module = "alembic.*"
+ignore_missing_imports = true
