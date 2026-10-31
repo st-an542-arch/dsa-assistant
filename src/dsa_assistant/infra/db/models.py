@@ -20,15 +20,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from dsa_assistant.domain.message.enums import MessageRole
 from dsa_assistant.infra.db.base import Base
-
-
-class MessageRole(enum.StrEnum):
-    """Роль автора сообщения в диалоге."""
-
-    USER = "user"
-    ASSISTANT = "assistant"
-    SYSTEM = "system"
 
 
 def _enum_values(items: Sequence[enum.Enum]) -> list[str]:
