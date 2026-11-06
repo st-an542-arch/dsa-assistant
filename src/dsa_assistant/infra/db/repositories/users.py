@@ -42,9 +42,7 @@ class SqlAlchemyUserRepository(UserRepository):
 
     async def get_by_login(self, login: Login) -> User | None:
         """Возвращает пользователя по логину или None, если его нет."""
-        rows = await self._session.scalars(
-            select(orm.User).where(orm.User.login == login.value)
-        )
+        rows = await self._session.scalars(select(orm.User).where(orm.User.login == login.value))
         row = rows.one_or_none()
         if row is None:
             return None

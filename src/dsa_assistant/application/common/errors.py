@@ -22,6 +22,7 @@ class ErrorCode(enum.StrEnum):
     QUEUE_FULL = "queue_full"
     QUEUE_TIMEOUT = "queue_timeout"
     ASSISTANT_UNAVAILABLE = "assistant_unavailable"
+    SERVICE_UNAVAILABLE = "service_unavailable"
     INTERNAL_ERROR = "internal_error"
 
 
@@ -59,6 +60,12 @@ class AssistantUnavailableError(ApplicationError):
     """Ассистент не смог обработать запрос или вернуть ответ."""
 
     code = ErrorCode.ASSISTANT_UNAVAILABLE
+
+
+class ServiceUnavailableError(ApplicationError):
+    """Внешняя зависимость приложения ещё не настроена или недоступна."""
+
+    code = ErrorCode.SERVICE_UNAVAILABLE
 
 
 class InternalError(ApplicationError):

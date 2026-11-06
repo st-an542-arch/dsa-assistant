@@ -9,6 +9,7 @@ from dsa_assistant.application.common.errors import (
     InvalidTokenError,
     QueueFullError,
     QueueTimeoutError,
+    ServiceUnavailableError,
     error_code,
 )
 from dsa_assistant.application.common.security import AccessTokenService, PasswordHasher
@@ -25,6 +26,7 @@ __all__ = [
     "PasswordHasher",
     "QueueFullError",
     "QueueTimeoutError",
+    "ServiceUnavailableError",
     "UnitOfWork",
     "UnitOfWorkFactory",
     "error_code",

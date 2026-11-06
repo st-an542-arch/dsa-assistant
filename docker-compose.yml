@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dsa_assistant
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dsa_assistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/dsa_assistant
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+      CORS_ORIGINS: "[]"
+      ASSISTANT_BACKEND: stub
+    command: >
+      sh -c "alembic upgrade head && uvicorn dsa_assistant.interfaces.api.app:app
+      --host 0.0.0.0 --port 8000 --no-access-log"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:

@@ -1,7 +1,6 @@
-"""Общие фикстуры unit-тестов слоя приложения."""
+"""Общие фикстуры тестов."""
 
 import pytest
-
 from application.fakes import (
     FakeAccessTokenService,
     FakePasswordHasher,

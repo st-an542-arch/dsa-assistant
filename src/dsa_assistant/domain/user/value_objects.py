@@ -25,13 +25,11 @@ class Login:
         normalized = self.value.strip()
         if not LOGIN_MIN_LENGTH <= len(normalized) <= LOGIN_MAX_LENGTH:
             raise ValidationError(
-                f"Логин должен содержать от {LOGIN_MIN_LENGTH} "
-                f"до {LOGIN_MAX_LENGTH} символов"
+                f"Логин должен содержать от {LOGIN_MIN_LENGTH} до {LOGIN_MAX_LENGTH} символов"
             )
         if not LOGIN_PATTERN.fullmatch(normalized):
             raise ValidationError(
-                "Логин может содержать только латинские буквы, цифры, "
-                "точку, дефис и подчёркивание"
+                "Логин может содержать только латинские буквы, цифры, точку, дефис и подчёркивание"
             )
         object.__setattr__(self, "value", normalized)
 

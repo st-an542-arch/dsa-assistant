@@ -1,6 +1,6 @@
 """Сценарий отправки сообщения с потоковым ответом ассистента."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from dsa_assistant.application.chat.access import get_owned_chat
@@ -53,7 +53,10 @@ class SendMessage:
         self._assistant = assistant
         self._queue = queue
 
-    async def __call__(self, command: SendMessageCommand) -> AsyncIterator[SendMessageEvent]:
+    async def __call__(
+        self,
+        command: SendMessageCommand,
+    ) -> AsyncGenerator[SendMessageEvent, None]:
         """Возвращает события очереди, генерации и сохранения сообщений."""
         try:
             content = MessageContent(command.content)

@@ -11,12 +11,12 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 # Позволяет импортировать пакет dsa_assistant из каталога src
-# (проект uv-virtual и не устанавливается как пакет)
+# (запуск из исходников без установленного пакета)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dsa_assistant.infra.db import models as _models  # noqa: F401  (регистрация моделей)
 from dsa_assistant.infra.db.base import Base
-from dsa_assistant.infra.settings import get_settings
+from dsa_assistant.settings import get_settings
 
 config = context.config
 

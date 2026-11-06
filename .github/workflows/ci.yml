@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Установить зависимости
+        run: uv sync --frozen
+
+      - name: Проверить lock-файл
+        run: uv lock --check
+
+      - name: Линт
+        run: uv run ruff check src tests alembic
+
+      - name: Формат
+        run: uv run ruff format --check src tests alembic
+
+      - name: Типы
+        run: uv run mypy
+
+      - name: Unit- и API-тесты
+        run: uv run pytest -m "not integration"
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: dsa_assistant_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dsa_assistant_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/dsa_assistant_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/dsa_assistant_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Установить зависимости
+        run: uv sync --frozen
+
+      - name: Применить миграции
+        run: uv run alembic upgrade head
+
+      - name: Проверить отсутствие незакоммиченных изменений схемы
+        run: uv run alembic check
+
+      - name: Integration-тесты
+        # Тест пропускается, если TEST_DATABASE_URL совпадает с DATABASE_URL,
+        # поэтому для pytest подменяем DATABASE_URL на рабочее имя БД.
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/dsa_assistant
+        run: uv run pytest -m integration
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Собрать Docker-образ
+        run: docker build -t dsa-assistant:ci .
