@@ -52,7 +52,6 @@ class CodeGenerator:
                 pad_token_id=self.tokenizer.eos_token_id
             )
 
-        # 👈 И ЗДЕСЬ: обращаемся к ["input_ids"], чтобы узнать длину вопроса
         prompt_len = inputs["input_ids"].shape[1]
         response_tokens = outputs[0][prompt_len:]
 
