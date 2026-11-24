@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     assistant_stub_answer: str = _DEFAULT_STUB_ANSWER
     assistant_stub_chunk_delay_seconds: float = Field(default=0.0, ge=0)
 
+    # Локальная модель (backend=local): Qwen2.5-Coder + LoRA из model_service.py
+    assistant_hf_token: str | None = None
+    assistant_max_new_tokens: int = Field(default=512, ge=1)
+    assistant_temperature: float = Field(default=0.6, ge=0.0, le=2.0)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
