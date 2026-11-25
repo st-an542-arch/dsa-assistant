@@ -1,0 +1,8 @@
+# В образ веб-слоя попадают только site/ и deploy/nginx.conf.
+# Временные файлы и локальные зависимости не нужны в контексте сборки.
+.verify
+node_modules
+**/node_modules
+tests
+package.json
+package-lock.json

@@ -8,6 +8,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.0",
+    "argon2-cffi>=23.1",
     "asyncpg>=0.30.0",
     "fastapi>=0.143.1",
     "pyjwt>=2.10",
@@ -69,6 +70,19 @@ exclude = ["alembic/versions"]
 
 [[tool.mypy.overrides]]
 module = "alembic.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "torch",
+    "torch.*",
+    "huggingface_hub",
+    "huggingface_hub.*",
+    "peft",
+    "peft.*",
+    "transformers",
+    "transformers.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

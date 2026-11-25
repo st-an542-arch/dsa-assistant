@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 235" role="img" aria-labelledby="tpu-emblem-title">
+  <title id="tpu-emblem-title">Эмблема Томского политехнического университета</title>
+  <defs>
+    <linearGradient id="tpu-top" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#052d14"/>
+      <stop offset="0.55" stop-color="#030e07"/>
+      <stop offset="1" stop-color="#2cc95d"/>
+    </linearGradient>
+    <linearGradient id="tpu-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2ecb60"/>
+      <stop offset="1" stop-color="#1fae50"/>
+    </linearGradient>
+    <linearGradient id="tpu-dark" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#030704"/>
+      <stop offset="0.62" stop-color="#061a0e"/>
+      <stop offset="1" stop-color="#1fae50"/>
+    </linearGradient>
+    <g id="tpu-cube-green">
+      <path d="M0 16 L34 0 L68 16 L34 32 Z" fill="url(#tpu-top)"/>
+      <path d="M0 16 L34 32 L34 72 L0 56 Z" fill="url(#tpu-front)"/>
+      <path d="M68 16 L68 56 L34 72 L34 32 Z" fill="url(#tpu-front)" opacity="0.94"/>
+    </g>
+    <g id="tpu-cube-dark">
+      <path d="M0 16 L34 0 L68 16 L34 32 Z" fill="url(#tpu-top)"/>
+      <path d="M0 16 L34 32 L34 72 L0 56 Z" fill="url(#tpu-dark)"/>
+      <path d="M68 16 L68 56 L34 72 L34 32 Z" fill="url(#tpu-dark)"/>
+    </g>
+  </defs>
+  <g shape-rendering="geometricPrecision">
+    <use href="#tpu-cube-green" x="6" y="0"/>
+    <use href="#tpu-cube-green" x="86" y="0"/>
+    <use href="#tpu-cube-green" x="166" y="0"/>
+    <use href="#tpu-cube-dark" x="6" y="80"/>
+    <use href="#tpu-cube-green" x="86" y="80"/>
+    <use href="#tpu-cube-dark" x="166" y="80"/>
+    <use href="#tpu-cube-dark" x="6" y="160"/>
+    <use href="#tpu-cube-green" x="86" y="160"/>
+    <use href="#tpu-cube-dark" x="166" y="160"/>
+  </g>
+</svg>

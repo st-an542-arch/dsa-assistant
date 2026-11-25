@@ -1,8 +1,9 @@
 """Тесты эндпоинтов профиля пользователя."""
 
+import asyncio
 from dataclasses import replace
 
-from application.fakes import InMemoryStore
+from application.fakes import InMemoryStore, seed_user
 from fastapi.testclient import TestClient
 
 from dsa_assistant.domain.common.ids import UserId
@@ -105,23 +106,37 @@ def test_change_password_validation_returns_422(
     assert response.json()["code"] == "validation_error"
 
 
-def test_change_password_returns_503_without_password_hasher(
+def test_change_password_rehashes_with_argon2id(
     client_factory,
     container: Container,
-    auth_headers: dict[str, str],
+    store: InMemoryStore,
+    token_service,
 ) -> None:
-    """Без настроенного хэшера смена пароля возвращает 503."""
-    unavailable = replace(container, password_hasher=get_password_hasher())
+    """Смена пароля сохраняет новый Argon2id-хэш и отменяет старый пароль."""
+    hashed = asyncio.run(get_password_hasher().hash("password1"))
+    user = seed_user(store, login="ivan", password_hash=hashed.value)
+    assert user.id is not None
+    headers = {"Authorization": f"Bearer {token_service.issue(user.id)}"}
+    real_hasher = replace(container, password_hasher=get_password_hasher())
 
-    with client_factory(unavailable) as client:
+    with client_factory(real_hasher) as client:
         response = client.post(
             "/api/users/me/password",
-            headers=auth_headers,
+            headers=headers,
             json={"current_password": "password1", "new_password": "new-password"},
         )
+        old_password_again = client.post(
+            "/api/users/me/password",
+            headers=headers,
+            json={"current_password": "password1", "new_password": "another-password"},
+        )
 
-    assert response.status_code == 503
-    assert response.json()["code"] == "service_unavailable"
+    assert response.status_code == 204
+    assert old_password_again.status_code == 401
+
+    new_hash = store.users[user.id].password_hash.value
+    assert new_hash.startswith("$argon2id$")
+    assert new_hash != hashed.value
 
 
 def test_me_rejects_token_of_unknown_user(

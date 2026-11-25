@@ -3,15 +3,16 @@
 Backend MVP ассистента для подготовки к алгоритмическим собеседованиям: пользователи и
 аутентификация, диалоги, сообщения, потоковые ответы ассистента (SSE), PostgreSQL и миграции.
 
-Текущий статус: backend MVP. Реальный password hashing (argon2), настоящая LLM и фронтенд
-подключаются отдельными владельцами. До этого регистрация и вход возвращают `503`, а ассистент
-работает в режиме детерминированной заглушки (`stub`).
+Текущий статус: backend MVP. Пароли хранятся как Argon2id-хэши, регистрация и вход
+работают. Ассистент пока отвечает детерминированной заглушкой (`stub`), а веб-интерфейс
+находится в `public/`.
 
 ## Стек
 
 - Python 3.12, FastAPI, Pydantic Settings, Uvicorn
 - SQLAlchemy 2 (async) + asyncpg, Alembic
 - PostgreSQL 16
+- Argon2id (`argon2-cffi`) для хэширования паролей
 - uv для зависимостей, Ruff, mypy, pytest
 - Docker и Docker Compose
 - GitHub Actions
@@ -25,6 +26,11 @@ src/dsa_assistant/
 ├── infra/         # БД, безопасность, ассистент, логирование
 └── interfaces/    # FastAPI: роутеры, схемы, middleware, контейнер зависимостей
 ```
+
+Имена SSE-событий заданы enum `SseEvent` (`interfaces/api/sse.py`), коды
+ошибок — `ErrorCode`. Фронтенд хранит маршруты, события и лимиты в
+`public/site/js/contracts.js`; тест `tests/interfaces/api/test_frontend_contracts.py`
+сверяет их с OpenAPI и доменными константами, чтобы имена не расходились.
 
 ## Быстрый старт локально
 
@@ -83,7 +89,9 @@ docker compose up --build
 | `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@localhost:5432/dsa_assistant` | Подключение к PostgreSQL |
 | `JWT_SECRET` | `dev-secret-change-me-in-production-32` | Секрет подписи JWT. **Обязательно замените в проде** |
 | `JWT_ALGORITHM` | `HS256` | Алгоритм JWT |
-| `ACCESS_TOKEN_TTL_MINUTES` | `30` | Время жизни access-токена |
+| `ACCESS_TOKEN_TTL_MINUTES` | `30` | Время жизни access-токена и cookie |
+| `AUTH_COOKIE_NAME` | `access_token` | Имя HttpOnly-cookie сессии |
+| `AUTH_COOKIE_SECURE` | `false` | Флаг `Secure`; включайте при работе по HTTPS |
 | `API_PREFIX` | `/api` | Префикс API-роутов |
 | `CORS_ORIGINS` | `[]` | JSON-массив разрешённых origin'ов |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
@@ -109,6 +117,7 @@ docker compose up --build
 | `GET` | `/ready` | Readiness: `SELECT 1` в БД, `200` или `503` |
 | `POST` | `/api/auth/register` | Регистрация |
 | `POST` | `/api/auth/login` | Вход |
+| `POST` | `/api/auth/logout` | Выход: удаляет HttpOnly-cookie сессии |
 | `GET` | `/api/users/me` | Профиль текущего пользователя |
 | `PATCH` | `/api/users/me` | Изменение отображаемого имени |
 | `POST` | `/api/users/me/password` | Смена пароля |
@@ -119,6 +128,11 @@ docker compose up --build
 | `DELETE` | `/api/chats/{chat_id}` | Удаление диалога |
 | `GET` | `/api/chats/{chat_id}/messages` | Сообщения диалога (`limit`, `offset`) |
 | `POST` | `/api/chats/{chat_id}/messages/stream` | Ответ ассистента потоком SSE |
+
+После входа и регистрации сервер выставляет HttpOnly-cookie `access_token`
+(`SameSite=Lax`, `Max-Age` равен TTL токена). Браузерный интерфейс полагается на
+cookie, поэтому перезагрузка страницы не завершает сессию. API-клиенты могут
+передавать токен в заголовке `Authorization: Bearer …` как раньше.
 
 SSE-события:
 
@@ -133,6 +147,27 @@ SSE-события:
 
 Подробные схемы запросов и ответов — в Swagger UI `/docs` и OpenAPI `/openapi.json`.
 
+## Скорость потокового вывода
+
+Скорость печати задаётся на клиенте: `public/site/js/config.js`,
+`OUTPUT.CHARS_PER_SECOND = 60` и `OUTPUT.ACCELERATE = false` (17 мс на символ,
+без ускорения). Серверная пауза между чанками заглушки —
+`ASSISTANT_STUB_CHUNK_DELAY_SECONDS` (по умолчанию `0`, 1 чанк = 32 символа);
+она управляет поступлением данных, а не скоростью печати.
+
+## Хранение паролей
+
+Пароли хэшируются Argon2id (`infra/security/passwords.py`) со случайной солью
+на каждый пароль. В `users.password_hash` хранится только строка вида
+`$argon2id$v=19$m=65536,t=3,p=4$…`, открытый пароль не сохраняется и не пишется
+в логи. Хэширование и проверка выполняются в рабочем потоке, чтобы не блокировать
+цикл событий; одновременно считается не более двух хэшей (около 128 МиБ пиковой
+памяти). Параметры подобраны для контейнера с 512 МиБ и выше.
+
+По ответу вход не различает «нет пользователя» и «неверный пароль»: оба случая
+дают `401 authentication_failed`. Ограничения частоты попыток входа
+в MVP нет — перед публичным запуском его нужно добавить на прокси или в API.
+
 ## Проверки
 
 ```bash
@@ -142,6 +177,14 @@ uv run mypy
 uv run pytest -m "not integration"
 ```
 
+Фронтенд-тесты потокового вывода и контрактов:
+
+```bash
+cd public
+npm ci
+npm test
+```
+
 Integration-тесты требуют отдельную БД:
 
 ```bash
@@ -149,9 +192,10 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/dsa_assi
   uv run pytest -m integration
 ```
 
-CI (`.github/workflows/ci.yml`) выполняет три job'а:
+CI (`.github/workflows/ci.yml`) выполняет четыре job'а:
 
 - `quality` — lint, format, mypy, unit/API-тесты;
+- `frontend` — `npm ci && npm test`: SSE, Typewriter и контракты фронтенда;
 - `integration` — миграции, `alembic check` и integration-тесты на PostgreSQL;
 - `docker` — сборка образа без публикации.
 
@@ -166,9 +210,8 @@ CI (`.github/workflows/ci.yml`) выполняет три job'а:
 
 ## Известные ограничения MVP
 
-- Password hashing не реализован: `/api/auth/*` возвращают `503` до подключения argon2.
 - Ассистент — детерминированная заглушка, реальная LLM не подключена.
 - Очередь ассистента in-process, без Redis и распределённых воркеров.
 - Нет rate limiting, refresh-токенов, logout, удаления пользователя и cursor-пагинации.
-- Фронтенд не входит в этот репозиторий.
+- Веб-интерфейс находится в `public/` и запускается отдельным compose-файлом.
 - Одна реплика приложения: миграции выполняются при старте.

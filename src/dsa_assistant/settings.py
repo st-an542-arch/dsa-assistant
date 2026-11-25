@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = Field(default=30, ge=1)
 
+    # Сессия браузера: HttpOnly-cookie
+    auth_cookie_name: str = "access_token"
+    auth_cookie_secure: bool = False
+
     # HTTP API
     api_prefix: str = "/api"
     cors_origins: list[str] = Field(default_factory=list)

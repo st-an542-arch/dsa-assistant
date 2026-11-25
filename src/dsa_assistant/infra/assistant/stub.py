@@ -1,6 +1,7 @@
 """Ассистенты: детерминированная заглушка и локальная модель."""
 
 import asyncio
+import os
 import threading
 from collections.abc import AsyncIterator, Sequence
 
@@ -80,8 +81,7 @@ class LocalModelAssistantGateway(AssistantGateway):
     """Потоковый ассистент на локальной causal LM с LoRA-адаптерами."""
 
     _SYSTEM_PROMPT = (
-        "You are an expert programming assistant proficient in multiple "
-        "programming languages."
+        "You are an expert programming assistant proficient in multiple programming languages."
     )
 
     def __init__(
@@ -148,7 +148,7 @@ class LocalModelAssistantGateway(AssistantGateway):
                         pad_token_id=self._tokenizer.eos_token_id,
                         streamer=streamer,
                     )
-            except BaseException as exc:  # noqa: BLE001 — пробрасываем в event loop
+            except BaseException as exc:
                 error.append(exc)
             finally:
                 streamer.end()
@@ -162,7 +162,7 @@ class LocalModelAssistantGateway(AssistantGateway):
             if token is sentinel:
                 break
             if token:
-                yield AssistantChunk(text=token)
+                yield AssistantChunk(text=str(token))
 
         thread.join()
         if error:
@@ -187,8 +187,6 @@ class LocalModelAssistantGateway(AssistantGateway):
         return messages
 
 
-import os  # убедитесь, что os импортирован вверху файла
-
 class CodeGeneratorAssistantGateway(LocalModelAssistantGateway):
     """Порт модели из model_service.py: Qwen2.5-Coder-1.5B-Instruct + LoRA."""
 
@@ -205,21 +203,6 @@ class CodeGeneratorAssistantGateway(LocalModelAssistantGateway):
             base_model=_CODEGEN_BASE_MODEL,
             lora_repo=_CODEGEN_LORA_REPO,
             hf_token=token,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            model_name=_LOCAL_MODEL,
-        )
-
-    def __init__(
-        self,
-        hf_token: str | None = None,
-        max_new_tokens: int = 512,
-        temperature: float = 0.6,
-    ) -> None:
-        super().__init__(
-            base_model=_CODEGEN_BASE_MODEL,
-            lora_repo=_CODEGEN_LORA_REPO,
-            hf_token=hf_token,
             max_new_tokens=max_new_tokens,
             temperature=temperature,
             model_name=_LOCAL_MODEL,

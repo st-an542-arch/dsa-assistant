@@ -1,0 +1,66 @@
+name: dsa-assistant-web
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dsa_assistant
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dsa_assistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/dsa_assistant
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-60}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+      CORS_ORIGINS: "[]"
+      ASSISTANT_BACKEND: ${ASSISTANT_BACKEND:-stub}
+      ASSISTANT_MAX_CONCURRENT: ${ASSISTANT_MAX_CONCURRENT:-4}
+      ASSISTANT_QUEUE_LIMIT: ${ASSISTANT_QUEUE_LIMIT:-200}
+      ASSISTANT_QUEUE_TIMEOUT_SECONDS: ${ASSISTANT_QUEUE_TIMEOUT_SECONDS:-60}
+      ASSISTANT_STUB_CHUNK_DELAY_SECONDS: ${ASSISTANT_STUB_CHUNK_DELAY_SECONDS:-0}
+    command: >
+      sh -c "alembic upgrade head && uvicorn dsa_assistant.interfaces.api.app:app
+      --host 0.0.0.0 --port 8000 --no-access-log"
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8000}:80"
+
+volumes:
+  pgdata:

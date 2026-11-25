@@ -41,12 +41,17 @@ ContainerDep = Annotated[Container, Depends(get_container)]
 
 def get_current_user_id(
     container: ContainerDep,
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> UserId:
-    """Проверяет Bearer-токен и возвращает идентификатор пользователя."""
-    if credentials is None:
+    """Проверяет Bearer-токен или HttpOnly-cookie и возвращает пользователя."""
+    if credentials is not None:
+        return container.token_service.verify(credentials.credentials)
+
+    token = request.cookies.get(container.settings.auth_cookie_name)
+    if not token:
         raise InvalidTokenError("Требуется авторизация")
-    return container.token_service.verify(credentials.credentials)
+    return container.token_service.verify(token)
 
 
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
