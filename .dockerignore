@@ -9,5 +9,8 @@ __pycache__
 .idea
 .kilo
 .env
+.env.production
+.env.quickstart
+public
 tests
 *.db

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>DSA Assistant — Томский политехнический университет</title>
+    <meta name="description" content="DSA Assistant: персональный ИИ-ассистент для подготовки к алгоритмическим собеседованиям.">
+    <meta name="dsa-api-base" content="/api">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#17a34a">
+    <link rel="icon" type="image/jpeg" href="./assets/tpu-emblem.jpg">
+    <link rel="stylesheet" href="./styles/app.css">
+    <script type="module" src="./js/app.js"></script>
+  </head>
+  <body>
+    <noscript>
+      <p class="noscript">Для работы DSA Assistant включите JavaScript в браузере.</p>
+    </noscript>
+
+    <div class="boot" id="boot">
+      <div class="boot__inner">
+        <img class="boot__mark" src="./assets/tpu-emblem.jpg" alt="" width="64" height="64">
+        <p class="boot__text">Нова · загрузка</p>
+      </div>
+    </div>
+
+    <div class="app" id="app" hidden>
+      <aside class="sidebar" id="sidebar" aria-label="Панель диалогов">
+        <div class="sidebar__head">
+          <div class="brand" aria-label="Томский политехнический университет">
+            <img class="brand__mark" src="./assets/tpu-emblem.jpg" alt="" width="40" height="40">
+            <span class="brand__text">Томский<br>политехнический<br>университет</span>
+          </div>
+          <button class="new-chat" id="new-chat" type="button">
+            <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span>Новый диалог</span>
+          </button>
+        </div>
+
+        <div class="sidebar__body">
+          <p class="sidebar__caption" id="list-caption">Сегодня</p>
+          <div class="chat-list" id="chat-list" role="list" aria-label="Список диалогов"></div>
+          <p class="sidebar__empty" id="chat-list-empty" hidden>Пока нет диалогов. Начните новый диалог.</p>
+        </div>
+
+        <div class="sidebar__foot">
+          <div class="profile" id="profile">
+            <span class="profile__avatar" id="profile-initial" aria-hidden="true">?</span>
+            <span class="profile__name" id="profile-name">Профиль</span>
+          </div>
+          <button class="icon-button" id="logout" type="button" aria-label="Выйти из аккаунта" title="Выйти">
+            <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M8 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M13 6.5 16.5 10 13 13.5M16 10H8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </aside>
+
+      <div class="scrim" id="scrim" hidden></div>
+
+      <main class="main" id="main">
+        <header class="topbar">
+          <button class="icon-button topbar__menu" id="menu-toggle" type="button" aria-label="Открыть список диалогов" aria-controls="sidebar" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M3 5.5h14M3 10h14M3 14.5h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <div class="topbar__brand">
+            <img class="topbar__mark" src="./assets/tpu-emblem.jpg" alt="" width="22" height="22">
+            <p class="topbar__title" id="chat-title">Новый диалог</p>
+          </div>
+          <span class="topbar__status">
+            <span class="topbar__dot" aria-hidden="true"></span>
+            Нова
+          </span>
+        </header>
+        <div class="thread" id="thread">
+          <div class="thread__inner is-empty" id="thread-inner">
+            <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+              <p class="welcome__eyebrow">
+                <img class="welcome__mark" src="./assets/tpu-emblem.jpg" alt="" width="18" height="18">
+                Нова · ассистент по алгоритмам
+              </p>
+              <h1 class="welcome__title" id="welcome-title">Чем помочь<br>с алгоритмами?</h1>
+              <p class="welcome__hint">Разберём задачу, объясню структуру данных, оценю сложность по времени и памяти и напишу код на Python.</p>
+            </section>
+
+            <div class="messages" id="messages" aria-live="off"></div>
+
+            <div class="composer" id="composer">
+              <form class="composer__form" id="composer-form" novalidate>
+                <label class="visually-hidden" for="composer-input">Сообщение</label>
+                <textarea class="composer__input" id="composer-input" name="message" rows="1" maxlength="8000" placeholder="Спросите про алгоритмы, структуры данных или подготовку…" autocomplete="off"></textarea>
+                <div class="composer__bar">
+                  <div class="composer__tools">
+                    <span class="composer__mode">
+                      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                        <path d="M10 2.5 11.9 7l4.6 1.9-4.6 1.9L10 15.3 8.1 10.8 3.5 8.9 8.1 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                        <path d="m15.6 13.1.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7Z" fill="currentColor"/>
+                      </svg>
+                      Нова
+                    </span>
+                  </div>
+                  <button class="composer__send" id="send-button" type="submit" aria-label="Отправить сообщение" title="Отправить" disabled>
+                    <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                      <path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                </div>
+              </form>
+              <p class="composer__note">Нова может допускать ошибки. Проверяйте код и оценки сложности.</p>
+            </div>
+
+            <div class="suggestions-block" id="suggestions-block">
+              <div class="suggestions" id="suggestions">
+                <button class="suggestion" type="button" data-prompt="Объясни, как устроена хеш-таблица и когда она быстрее дерева поиска">
+                  <span class="suggestion__icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" focusable="false"><path d="M3.5 6.5c0-1.1.9-2 2-2h9c1.1 0 2 .9 2 2v7c0 1.1-.9 2-2 2h-9c-1.1 0-2-.9-2-2Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 9.5h13M8 9.5v6M12.5 9.5v6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                  </span>
+                  <span class="suggestion__text">Объясни, как устроена хеш-таблица и когда она быстрее дерева поиска</span>
+                </button>
+                <button class="suggestion" type="button" data-prompt="Разбери задачу Two Sum: от полного перебора до решения за O(n)">
+                  <span class="suggestion__icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" focusable="false"><path d="M4 15.5 8.2 9l2.9 3.4 4.9-7.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 16.5h13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  </span>
+                  <span class="suggestion__text">Разбери задачу Two Sum: от полного перебора до решения за O(n)</span>
+                </button>
+                <button class="suggestion" type="button" data-prompt="Чем стек отличается от очереди? Приведи примеры задач на каждую структуру">
+                  <span class="suggestion__icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" focusable="false"><path d="M10 3.5 16 7l-6 3.5L4 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m4 10.5 6 3.5 6-3.5M4 13.5l6 3.5 6-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                  </span>
+                  <span class="suggestion__text">Чем стек отличается от очереди? Приведи примеры задач на каждую структуру</span>
+                </button>
+                <button class="suggestion" type="button" data-prompt="Составь план подготовки к алгоритмическому собеседованию на месяц">
+                  <span class="suggestion__icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" focusable="false"><path d="M5 3.5h10a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 15 16.5H5A1.5 1.5 0 0 1 3.5 15V5A1.5 1.5 0 0 1 5 3.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 7.5h6M7 10h6M7 12.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  </span>
+                  <span class="suggestion__text">Составь план подготовки к алгоритмическому собеседованию на месяц</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <section class="auth" id="auth" aria-labelledby="auth-title" hidden>
+      <div class="auth__card" id="auth-card">
+        <h1 class="auth__title" id="auth-title">Вход в аккаунт</h1>
+
+        <form class="auth__form" id="auth-form" novalidate>
+          <label class="field">
+            <span class="field__label">Логин</span>
+            <input class="field__input" id="auth-login" name="login" type="text" autocomplete="username" placeholder="Например, ivan_petrov" maxlength="50" aria-describedby="auth-login-hint" required>
+            <span class="field__hint" id="auth-login-hint" hidden>Латиница, цифры, точка, дефис, подчёркивание.</span>
+          </label>
+
+          <label class="field" id="auth-user-name-field" hidden>
+            <span class="field__label">Имя</span>
+            <input class="field__input" id="auth-user-name" name="user_name" type="text" autocomplete="name" placeholder="Как к вам обращаться" maxlength="50">
+          </label>
+
+          <div class="field">
+            <label class="field__label" for="auth-password">Пароль</label>
+            <span class="field__control">
+              <input class="field__input" id="auth-password" name="password" type="password" autocomplete="current-password" placeholder="Введите пароль" minlength="8" maxlength="128" required>
+              <button class="field__toggle" id="auth-password-toggle" type="button" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль">
+                <svg class="icon field__toggle-icon field__toggle-icon--show" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="M2.5 10S5.2 5.5 10 5.5 17.5 10 17.5 10 14.8 14.5 10 14.5 2.5 10 2.5 10Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <circle cx="10" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+                <svg class="icon field__toggle-icon field__toggle-icon--hide" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="M2.5 10S5.2 5.5 10 5.5 17.5 10 17.5 10 14.8 14.5 10 14.5 2.5 10 2.5 10Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <circle cx="10" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M4 4l12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </span>
+          </div>
+
+          <p class="auth__error" id="auth-error" role="alert" hidden></p>
+          <button class="auth__submit" id="auth-submit" type="submit">Войти</button>
+        </form>
+
+        <p class="auth__switch">
+          <span id="auth-switch-text">Нет аккаунта?</span>
+          <button class="auth__switch-button" id="auth-switch" type="button">Создать аккаунт</button>
+        </p>
+      </div>
+    </section>
+
+    <div class="menu" id="chat-menu" role="menu" aria-label="Действия с диалогом" hidden>
+      <button class="menu__item" type="button" role="menuitem" data-menu-action="rename">Переименовать</button>
+      <button class="menu__item" type="button" role="menuitem" data-menu-action="up">Переместить выше</button>
+      <button class="menu__item" type="button" role="menuitem" data-menu-action="down">Переместить ниже</button>
+      <div class="menu__divider" role="separator"></div>
+      <button class="menu__item menu__item--danger" type="button" role="menuitem" data-menu-action="delete">Удалить</button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <p class="visually-hidden" id="sr-status" role="status" aria-live="polite"></p>
+  </body>
+</html>

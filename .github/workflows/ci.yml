@@ -85,6 +85,26 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/dsa_assistant
         run: uv run pytest -m integration
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: public
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: public/package-lock.json
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Тесты потокового вывода
+        run: npm test
+
   docker:
     runs-on: ubuntu-latest
     needs: quality

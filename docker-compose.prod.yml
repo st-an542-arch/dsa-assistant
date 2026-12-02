@@ -1,0 +1,114 @@
+name: dsa-assistant-prod
+
+# Публичный запуск: сайт и API доступны только через HTTPS.
+# Порты 80/443 публикует Caddy, остальные сервисы видны только внутри сети.
+#
+#   Copy-Item .env.production.example .env.production
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dsa_assistant
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dsa_assistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      args:
+        INSTALL_LOCAL_MODEL: ${INSTALL_LOCAL_MODEL:-0}
+    restart: unless-stopped
+    # Локальная модель использует GPU, если он доступен Docker.
+    gpus: all
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Пароль БД должен состоять из URL-безопасных символов.
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@db:5432/dsa_assistant
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-60}
+      # Cookie сессии передаётся только по HTTPS.
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: json
+      CORS_ORIGINS: "[]"
+      ASSISTANT_BACKEND: ${ASSISTANT_BACKEND:-stub}
+      # Triton/Liger-ядра включены; NO отключает их, если в образе нет компилятора.
+      USE_HUB_KERNELS: ${USE_HUB_KERNELS:-YES}
+      ASSISTANT_HF_TOKEN: ${ASSISTANT_HF_TOKEN:-}
+      ASSISTANT_MAX_NEW_TOKENS: ${ASSISTANT_MAX_NEW_TOKENS:-512}
+      ASSISTANT_TEMPERATURE: ${ASSISTANT_TEMPERATURE:-0.6}
+      ASSISTANT_MAX_CONCURRENT: ${ASSISTANT_MAX_CONCURRENT:-4}
+      ASSISTANT_QUEUE_LIMIT: ${ASSISTANT_QUEUE_LIMIT:-200}
+      ASSISTANT_QUEUE_TIMEOUT_SECONDS: ${ASSISTANT_QUEUE_TIMEOUT_SECONDS:-60}
+      ASSISTANT_STUB_CHUNK_DELAY_SECONDS: ${ASSISTANT_STUB_CHUNK_DELAY_SECONDS:-0}
+    command: >
+      sh -c "alembic upgrade head && uvicorn dsa_assistant.interfaces.api.app:app
+      --host 0.0.0.0 --port 8000 --no-access-log"
+    expose:
+      - "8000"
+    volumes:
+      - hf_cache:/app/.cache/huggingface
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 600s
+
+  web:
+    build:
+      context: ./public
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  edge:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN must be set, for example assistant.example.ru}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL must be set}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  hf_cache:

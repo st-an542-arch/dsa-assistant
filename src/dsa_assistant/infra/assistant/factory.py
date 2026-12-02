@@ -12,12 +12,18 @@ from dsa_assistant.settings import Settings
 def build_assistant(
     settings: Settings,
 ) -> tuple[AssistantGateway, AssistantQueue] | None:
-    """Собирает ассистента и очередь или возвращает None для отключённого backend."""
+    """Собирает ассистента и очередь или возвращает None для отключённого backend.
+
+    Поддерживаемые backend: stub (заглушка), local (Qwen2.5-Coder + LoRA),
+    off/none (ассистент отключён). Неизвестное значение также отключает ассистента.
+    """
     backend = settings.assistant_backend.strip().lower()
-    if backend == "off":
+    if backend in {"off", "none"}:
         return None
+
+    gateway: AssistantGateway
     if backend == "local":
-        gateway: AssistantGateway = CodeGeneratorAssistantGateway(
+        gateway = CodeGeneratorAssistantGateway(
             hf_token=settings.assistant_hf_token,
             max_new_tokens=settings.assistant_max_new_tokens,
             temperature=settings.assistant_temperature,
@@ -29,6 +35,7 @@ def build_assistant(
         )
     else:
         return None
+
     queue = AsyncioAssistantQueue(
         max_concurrent=settings.assistant_max_concurrent,
         queue_limit=settings.assistant_queue_limit,

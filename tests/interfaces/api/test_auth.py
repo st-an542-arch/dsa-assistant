@@ -1,5 +1,6 @@
 """Тесты эндпоинтов регистрации и входа."""
 
+import asyncio
 from dataclasses import replace
 
 from application.fakes import FakeUnitOfWorkFactory, InMemoryStore, seed_user
@@ -131,34 +132,106 @@ def test_me_rejects_malformed_token(client: TestClient) -> None:
     assert response.json()["code"] == "invalid_token"
 
 
-def test_register_returns_503_without_password_hasher(
-    client_factory,
-    container: Container,
-) -> None:
-    """Заглушка хэшера превращает регистрацию в 503."""
-    unavailable = replace(container, password_hasher=get_password_hasher())
-
-    with client_factory(unavailable) as client:
-        response = client.post("/api/auth/register", json=REGISTER_BODY)
-
-    assert response.status_code == 503
-    assert response.json()["code"] == "service_unavailable"
-
-
-def test_login_returns_503_without_password_hasher(
+def test_register_with_real_hasher_stores_argon2id_hash(
     client_factory,
     container: Container,
     store: InMemoryStore,
 ) -> None:
-    """Без настроенного хэшера вход возвращает 503."""
-    seed_user(store, login="ivan", password="password1")
-    unavailable = replace(container, password_hasher=get_password_hasher())
+    """Регистрация с боевым хэшером сохраняет Argon2id и не раскрывает пароль."""
+    real_hasher = replace(container, password_hasher=get_password_hasher())
 
-    with client_factory(unavailable) as client:
-        response = client.post(
+    with client_factory(real_hasher) as client:
+        response = client.post("/api/auth/register", json=REGISTER_BODY)
+
+    assert response.status_code == 201
+    assert "password1" not in response.text
+
+    stored = store.users[UserId(1)]
+    assert stored.password_hash.value.startswith("$argon2id$")
+    assert "password1" not in stored.password_hash.value
+
+
+def test_login_with_real_hasher_checks_password(
+    client_factory,
+    container: Container,
+    store: InMemoryStore,
+) -> None:
+    """Вход с боевым хэшером принимает верный пароль и отклоняет неверный."""
+    hashed = asyncio.run(get_password_hasher().hash("password1"))
+    seed_user(store, login="ivan", password_hash=hashed.value)
+    real_hasher = replace(container, password_hasher=get_password_hasher())
+
+    with client_factory(real_hasher) as client:
+        success = client.post(
             "/api/auth/login",
             json={"login": "ivan", "password": "password1"},
         )
+        failure = client.post(
+            "/api/auth/login",
+            json={"login": "ivan", "password": "password2"},
+        )
 
-    assert response.status_code == 503
-    assert response.json()["code"] == "service_unavailable"
+    assert success.status_code == 200
+    assert failure.status_code == 401
+    assert failure.json()["code"] == "authentication_failed"
+
+
+def test_register_sets_http_only_session_cookie(
+    client: TestClient,
+    store: InMemoryStore,
+) -> None:
+    """Регистрация открывает сессию в HttpOnly-cookie."""
+    response = client.post("/api/auth/register", json=REGISTER_BODY)
+
+    assert response.status_code == 201
+    cookie = response.headers["set-cookie"].lower()
+    assert cookie.startswith("access_token=")
+    assert "httponly" in cookie
+    assert "samesite=lax" in cookie
+    assert "path=/" in cookie
+    assert "max-age=" in cookie
+
+    me = client.get("/api/users/me")
+    assert me.status_code == 200
+    assert me.json()["login"] == "ivan"
+
+
+def test_login_accepts_cookie_session(
+    client: TestClient,
+    store: InMemoryStore,
+) -> None:
+    """После входа профиль доступен по cookie без заголовка Authorization."""
+    seed_user(store, login="ivan", password="password1")
+
+    response = client.post(
+        "/api/auth/login",
+        json={"login": "ivan", "password": "password1"},
+    )
+
+    assert response.status_code == 200
+    assert "access_token=" in response.headers["set-cookie"].lower()
+    assert client.get("/api/users/me").json()["login"] == "ivan"
+
+
+def test_logout_clears_session_cookie(client: TestClient) -> None:
+    """Выход удаляет cookie и снова требует авторизацию."""
+    client.post("/api/auth/register", json=REGISTER_BODY)
+    assert client.get("/api/users/me").status_code == 200
+
+    response = client.post("/api/auth/logout")
+
+    assert response.status_code == 204
+    cookie = response.headers["set-cookie"].lower()
+    assert 'access_token=""' in cookie
+    assert "max-age=0" in cookie
+    assert client.get("/api/users/me").status_code == 401
+
+
+def test_me_rejects_invalid_cookie(client: TestClient) -> None:
+    """Повреждённая cookie не открывает доступ."""
+    client.cookies.set("access_token", "broken-token")
+
+    response = client.get("/api/users/me")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "invalid_token"

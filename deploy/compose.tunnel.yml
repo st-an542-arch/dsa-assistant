@@ -1,0 +1,27 @@
+# Публикация без входящих портов: Cloudflare Tunnel.
+#
+# Нужен, когда провайдер или сеть (например, NAT университета) не пропускают
+# входящие 80/443. TLS завершается в Cloudflare, Caddy (edge) не запускается,
+# на роутере ничего открывать не нужно.
+#
+#   docker compose --env-file .env.production \
+#     -f docker-compose.prod.yml -f deploy/compose.tunnel.yml up -d --build
+#
+# В Cloudflare: Zero Trust → Networks → Tunnels → Public Hostname
+#   dsaassistant.ru → HTTP → web:80
+
+services:
+  edge:
+    # Прямой HTTPS-вход не нужен: порты 80/443 остаются закрытыми.
+    deploy:
+      replicas: 0
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN must be set}
+    depends_on:
+      web:
+        condition: service_healthy

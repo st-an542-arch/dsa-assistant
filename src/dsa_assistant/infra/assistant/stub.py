@@ -1,6 +1,7 @@
-"""Ассистенты: детерминированная заглушка и локальная модель."""
+"""Ассистенты: детерминированная заглушка и локальная causal LM с LoRA."""
 
 import asyncio
+import os
 import threading
 from collections.abc import AsyncIterator, Sequence
 
@@ -15,8 +16,7 @@ _STUB_MODEL = "stub"
 _DEFAULT_CHUNK_SIZE = 32
 
 _LOCAL_MODEL = "local"
-
-# Модель и LoRA-адаптеры из model_service.py
+# Базовая модель и LoRA-адаптер из model_service.py
 _CODEGEN_BASE_MODEL = "Qwen/Qwen2.5-Coder-1.5B-Instruct"
 _CODEGEN_LORA_REPO = "Pavel8k61/qwen-coder-team"
 
@@ -77,11 +77,14 @@ class StubAssistantGateway(AssistantGateway):
 
 
 class LocalModelAssistantGateway(AssistantGateway):
-    """Потоковый ассистент на локальной causal LM с LoRA-адаптерами."""
+    """Потоковый ассистент на локальной causal LM с LoRA-адаптерами.
+
+    Тяжёлые зависимости (torch, transformers, peft, huggingface_hub) импортируются
+    при создании шлюза, поэтому для backend=stub они не нужны.
+    """
 
     _SYSTEM_PROMPT = (
-        "You are an expert programming assistant proficient in multiple "
-        "programming languages."
+        "You are an expert programming assistant proficient in multiple programming languages."
     )
 
     def __init__(
@@ -93,6 +96,13 @@ class LocalModelAssistantGateway(AssistantGateway):
         temperature: float = 0.6,
         model_name: str = _LOCAL_MODEL,
     ) -> None:
+        if max_new_tokens < 1:
+            raise ValueError("max_new_tokens должен быть не меньше 1")
+        if temperature < 0:
+            raise ValueError("temperature не может быть отрицательной")
+
+        # Hub-ядра (Liger/Triton) включены по умолчанию: они ускоряют генерацию.
+        # Для их работы в образе установлен build-essential (см. Dockerfile).
         import torch
         from huggingface_hub import login
         from peft import PeftModel
@@ -135,7 +145,7 @@ class LocalModelAssistantGateway(AssistantGateway):
             skip_prompt=True,
             skip_special_tokens=True,
         )
-        error: list[BaseException] = []
+        errors: list[Exception] = []
 
         def _generate() -> None:
             try:
@@ -148,8 +158,8 @@ class LocalModelAssistantGateway(AssistantGateway):
                         pad_token_id=self._tokenizer.eos_token_id,
                         streamer=streamer,
                     )
-            except BaseException as exc:  # noqa: BLE001 — пробрасываем в event loop
-                error.append(exc)
+            except Exception as exc:
+                errors.append(exc)
             finally:
                 streamer.end()
 
@@ -161,12 +171,14 @@ class LocalModelAssistantGateway(AssistantGateway):
             token = await asyncio.to_thread(next, streamer, sentinel)
             if token is sentinel:
                 break
+            if not isinstance(token, str):
+                continue
             if token:
                 yield AssistantChunk(text=token)
 
-        thread.join()
-        if error:
-            raise error[0]
+        await asyncio.to_thread(thread.join)
+        if errors:
+            raise errors[0]
 
         yield AssistantChunk(
             text="",
@@ -176,18 +188,15 @@ class LocalModelAssistantGateway(AssistantGateway):
     def _to_messages(self, turns: Sequence[AssistantTurn]) -> list[dict[str, str]]:
         messages = [{"role": "system", "content": self._SYSTEM_PROMPT}]
         for turn in turns:
-            role = (
-                "assistant"
-                if turn.role is MessageRole.ASSISTANT
-                else "user"
-                if turn.role is MessageRole.USER
-                else "system"
-            )
+            if turn.role is MessageRole.ASSISTANT:
+                role = "assistant"
+            elif turn.role is MessageRole.USER:
+                role = "user"
+            else:
+                role = "system"
             messages.append({"role": role, "content": turn.content})
         return messages
 
-
-import os  # убедитесь, что os импортирован вверху файла
 
 class CodeGeneratorAssistantGateway(LocalModelAssistantGateway):
     """Порт модели из model_service.py: Qwen2.5-Coder-1.5B-Instruct + LoRA."""
@@ -198,28 +207,11 @@ class CodeGeneratorAssistantGateway(LocalModelAssistantGateway):
         max_new_tokens: int = 512,
         temperature: float = 0.6,
     ) -> None:
-        # Автоматически берем токен из .env или переменной окружения
-        token = hf_token or os.getenv("HF_TOKEN")
-
+        # Токен можно передать настройкой ASSISTANT_HF_TOKEN или переменной HF_TOKEN.
         super().__init__(
             base_model=_CODEGEN_BASE_MODEL,
             lora_repo=_CODEGEN_LORA_REPO,
-            hf_token=token,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            model_name=_LOCAL_MODEL,
-        )
-
-    def __init__(
-        self,
-        hf_token: str | None = None,
-        max_new_tokens: int = 512,
-        temperature: float = 0.6,
-    ) -> None:
-        super().__init__(
-            base_model=_CODEGEN_BASE_MODEL,
-            lora_repo=_CODEGEN_LORA_REPO,
-            hf_token=hf_token,
+            hf_token=hf_token or os.getenv("HF_TOKEN"),
             max_new_tokens=max_new_tokens,
             temperature=temperature,
             model_name=_LOCAL_MODEL,

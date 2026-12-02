@@ -1,0 +1,35 @@
+# Публичный вход сайта: HTTPS с автоматическим сертификатом Let's Encrypt.
+#
+# Домен и e-mail задаются переменными SITE_DOMAIN и ACME_EMAIL
+# (см. .env.production.example и deploy/README.md).
+# Пока DNS не указывает на сервер, Caddy не сможет выпустить сертификат —
+# это нормально для локальной проверки: см. раздел «Проверка без домена».
+
+{
+	email {$ACME_EMAIL}
+	# Для локальной проверки на localhost включите внутренний CA:
+	# local_certs
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Сайт, /api, /docs и SSE-поток проксируются в Nginx веб-слоя.
+	# Ответы ассистента идут потоком, поэтому таймауты увеличены.
+	reverse_proxy web:80 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+}

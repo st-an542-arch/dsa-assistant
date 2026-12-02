@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = Field(default=30, ge=1)
 
+    # Сессия браузера: токен кладётся в HttpOnly-cookie, а не в localStorage
+    auth_cookie_name: str = "access_token"
+    auth_cookie_secure: bool = False
+
     # HTTP API
     api_prefix: str = "/api"
     cors_origins: list[str] = Field(default_factory=list)
@@ -47,7 +51,7 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["text", "json"] = "text"
 
-    # Ассистент: пока детерминированная заглушка
+    # Ассистент: stub — заглушка, local — Qwen2.5-Coder + LoRA, off/none — отключён
     assistant_backend: str = "stub"
     assistant_max_concurrent: int = Field(default=1, ge=1)
     assistant_queue_limit: int = Field(default=100, ge=0)
@@ -55,7 +59,7 @@ class Settings(BaseSettings):
     assistant_stub_answer: str = _DEFAULT_STUB_ANSWER
     assistant_stub_chunk_delay_seconds: float = Field(default=0.0, ge=0)
 
-    # Локальная модель (backend=local): Qwen2.5-Coder + LoRA из model_service.py
+    # Локальная модель (assistant_backend=local): Qwen2.5-Coder + LoRA
     assistant_hf_token: str | None = None
     assistant_max_new_tokens: int = Field(default=512, ge=1)
     assistant_temperature: float = Field(default=0.6, ge=0.0, le=2.0)

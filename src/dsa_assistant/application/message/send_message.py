@@ -1,5 +1,6 @@
 """Сценарий отправки сообщения с потоковым ответом ассистента."""
 
+import logging
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -38,6 +39,8 @@ from dsa_assistant.domain.message.value_objects import MessageContent
 _EMPTY_ANSWER_MESSAGE = "Ассистент не вернул ответ"
 _UNAVAILABLE_MESSAGE = "Ассистент временно недоступен"
 _SAVE_FAILED_MESSAGE = "Не удалось сохранить сообщения"
+
+_logger = logging.getLogger(__name__)
 
 
 class SendMessage:
@@ -113,6 +116,7 @@ class SendMessage:
                     if chunk.metadata:
                         metadata.update(chunk.metadata)
             except Exception:
+                _logger.exception("Assistant generation failed")
                 error = AssistantUnavailableError(_UNAVAILABLE_MESSAGE)
                 await lease.release()
                 yield MessageFailed(code=error.code, message=str(error))

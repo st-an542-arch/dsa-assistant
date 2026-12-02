@@ -15,7 +15,7 @@ from application.fakes import (
 from fastapi.testclient import TestClient
 
 from dsa_assistant.application.common.errors import QueueFullError, QueueTimeoutError
-from dsa_assistant.application.message.ports import QueueUpdate
+from dsa_assistant.application.message.ports import AssistantChunk, QueueUpdate
 from dsa_assistant.domain.common.ids import UserId
 from dsa_assistant.interfaces.api.container import Container
 
@@ -304,3 +304,87 @@ def test_stream_requires_authentication(client: TestClient) -> None:
 
     assert response.status_code == 401
     assert response.json()["code"] == "invalid_token"
+
+
+def test_stream_multiple_deltas_keep_order_and_unicode(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    store: InMemoryStore,
+    assistant_gateway,
+) -> None:
+    """Несколько delta приходят по порядку, Unicode и пустые чанки не ломают поток."""
+    assistant_gateway.chunks = [
+        AssistantChunk(text="При"),
+        AssistantChunk(text="вет"),
+        AssistantChunk(text=" 👋"),
+        AssistantChunk(text=""),
+    ]
+    chat = seed_chat(store, UserId(1))
+
+    response = post_message(client, chat.id, auth_headers, content="Привет")
+
+    events = parse_sse(response.text)
+    names = [name for name, _ in events]
+    deltas = [data["text"] for name, data in events if name == "delta"]
+
+    assert names == ["generation_started", "delta", "delta", "delta", "completed"]
+    assert deltas == ["При", "вет", " 👋"]
+    assert events[-1][1]["assistant_message"]["content"] == "Привет 👋"
+    assert len(store.messages) == 2
+
+
+def test_stream_raw_sse_frame_format(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    store: InMemoryStore,
+    assistant_gateway,
+) -> None:
+    """Кадры SSE имеют формат event/data с компактным JSON и пустой строкой."""
+    assistant_gateway.chunks = [AssistantChunk(text="ok")]
+    chat = seed_chat(store, UserId(1))
+
+    response = post_message(client, chat.id, auth_headers)
+
+    assert response.text.startswith("event: generation_started\ndata: {}\n\n")
+    assert 'event: delta\ndata: {"text":"ok"}\n\n' in response.text
+    assert response.text.endswith("\n\n")
+
+
+def test_stream_assistant_error_after_delta_emits_failed(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    store: InMemoryStore,
+    assistant_gateway,
+    assistant_queue: FakeAssistantQueue,
+) -> None:
+    """Ошибка ассистента после delta завершает поток failed и не сохраняет сообщения."""
+    assistant_gateway.chunks = [AssistantChunk(text="часть")]
+    assistant_gateway.error = RuntimeError("ошибка модели")
+    chat = seed_chat(store, UserId(1))
+
+    response = post_message(client, chat.id, auth_headers)
+
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["generation_started", "delta", "failed"]
+    assert events[1][1] == {"text": "часть"}
+    assert events[2][1]["code"] == "assistant_unavailable"
+    assert store.messages == {}
+    assert assistant_queue.leases[0].released
+
+
+def test_stream_empty_answer_fails_without_delta(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    store: InMemoryStore,
+    assistant_gateway,
+) -> None:
+    """Пустой ответ ассистента даёт failed без delta и без сохранения."""
+    assistant_gateway.chunks = [AssistantChunk(text="")]
+    chat = seed_chat(store, UserId(1))
+
+    response = post_message(client, chat.id, auth_headers)
+
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["generation_started", "failed"]
+    assert events[1][1]["code"] == "assistant_unavailable"
+    assert store.messages == {}
