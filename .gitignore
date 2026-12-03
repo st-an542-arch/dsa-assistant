@@ -9,8 +9,8 @@ __pycache__/
 
 # Локальные настройки и секреты — никогда не коммитим!
 .env
-.env.production
 .env.quickstart
+/models/
 
 # Локальные базы данных
 *.db

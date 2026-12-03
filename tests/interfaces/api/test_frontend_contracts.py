@@ -35,7 +35,7 @@ from dsa_assistant.interfaces.api.schemas import SendMessageRequest
 from dsa_assistant.interfaces.api.sse import SseEvent
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-CONTRACTS_JS = PROJECT_ROOT / "public" / "site" / "js" / "contracts.js"
+CONTRACTS_JS = PROJECT_ROOT / "public" / "site" / "static" / "js" / "contracts.js"
 INDEX_HTML = PROJECT_ROOT / "public" / "site" / "index.html"
 NGINX_CONF = PROJECT_ROOT / "public" / "deploy" / "nginx.conf"
 

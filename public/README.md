@@ -115,8 +115,7 @@ PostgreSQL и не раздаёт статику. Файл `public/deploy/compos
 запросы в `web`. Домен задаётся в `.env.production`:
 
 ```powershell
-Copy-Item .env.production.example .env.production
-# SITE_DOMAIN=assistant.example.ru, ACME_EMAIL=admin@example.ru, JWT_SECRET=...
+# Создайте локальный .env.production с SITE_DOMAIN, ACME_EMAIL, POSTGRES_PASSWORD и JWT_SECRET.
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 

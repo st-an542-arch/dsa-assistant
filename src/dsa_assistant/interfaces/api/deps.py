@@ -10,7 +10,9 @@ from dsa_assistant.application.chat.use_cases import (
     DeleteChat,
     GetChat,
     ListChats,
+    ListTrash,
     RenameChat,
+    RestoreChat,
 )
 from dsa_assistant.application.common.errors import (
     InvalidTokenError,
@@ -103,6 +105,16 @@ def get_rename_chat(container: ContainerDep) -> RenameChat:
 
 def get_delete_chat(container: ContainerDep) -> DeleteChat:
     return DeleteChat(container.uow_factory)
+
+
+def get_restore_chat(container: ContainerDep) -> RestoreChat:
+    """Возвращает сценарий восстановления удалённого диалога из корзины."""
+    return RestoreChat(container.uow_factory)
+
+
+def get_list_trash(container: ContainerDep) -> ListTrash:
+    """Возвращает сценарий просмотра корзины."""
+    return ListTrash(container.uow_factory)
 
 
 def get_list_messages(container: ContainerDep) -> ListMessages:

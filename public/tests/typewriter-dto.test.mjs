@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { authPayload, chatFromApi, completedFromEvent, messageFromApi, userFromApi } from "../site/js/dto.js";
-import { CONTRACTS, DEFAULT_CHAT_TITLE, ENDPOINTS, LIMITS, SSE_EVENTS } from "../site/js/contracts.js";
-import { OUTPUT, TYPEWRITER_INTERVAL_MS, TYPEWRITER_MIN_INTERVAL_MS } from "../site/js/config.js";
+import { authPayload, chatFromApi, completedFromEvent, messageFromApi, userFromApi } from "../site/static/js/dto.js";
+import { CONTRACTS, DEFAULT_CHAT_TITLE, ENDPOINTS, LIMITS, SSE_EVENTS } from "../site/static/js/contracts.js";
+import { OUTPUT, TYPEWRITER_INTERVAL_MS, TYPEWRITER_MIN_INTERVAL_MS } from "../site/static/js/config.js";
 
 test("DTO backend преобразуются в camelCase", () => {
   assert.deepEqual(userFromApi({ id: 7, login: "ivan", user_name: "Иван", created_at: "2026-01-01T00:00:00Z" }), {

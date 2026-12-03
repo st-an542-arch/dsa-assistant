@@ -7,11 +7,18 @@ from dsa_assistant.application.chat.dto import (
     DeleteChatCommand,
     GetChatQuery,
     ListChatsQuery,
+    ListTrashQuery,
+    PurgeTrashCommand,
     RenameChatCommand,
+    RestoreChatCommand,
+    TrashChatView,
 )
+from dsa_assistant.application.chat.trash import purge_cutoff
 from dsa_assistant.application.common.uow import UnitOfWorkFactory
 from dsa_assistant.domain.chat.entities import Chat
 from dsa_assistant.domain.chat.value_objects import ChatTitle
+from dsa_assistant.domain.common.errors import NotFoundError
+from dsa_assistant.domain.common.time import utc_now
 
 
 class CreateChat:
@@ -77,7 +84,7 @@ class RenameChat:
 
 
 class DeleteChat:
-    """Удаляет диалог пользователя вместе с сообщениями."""
+    """Переносит диалог в корзину, сохраняя его сообщения."""
 
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
@@ -86,5 +93,51 @@ class DeleteChat:
         """Удаляет диалог после проверки его принадлежности пользователю."""
         async with self._uow_factory() as uow:
             await get_owned_chat(uow.chats, command.actor_id, command.chat_id)
-            await uow.chats.delete(command.chat_id)
+            await uow.chats.delete(command.chat_id, now=utc_now())
             await uow.commit()
+
+
+class RestoreChat:
+    """Возвращает удалённый диалог пользователя из корзины."""
+
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    async def __call__(self, command: RestoreChatCommand) -> ChatView:
+        """Восстанавливает диалог вместе с сообщениями."""
+        async with self._uow_factory() as uow:
+            chat = await uow.chats.restore(command.chat_id, command.actor_id)
+            if chat is None:
+                raise NotFoundError("Удалённый диалог не найден")
+            await uow.commit()
+
+        return ChatView.from_chat(chat)
+
+
+class ListTrash:
+    """Возвращает корзину удалённых диалогов пользователя."""
+
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    async def __call__(self, query: ListTrashQuery) -> list[TrashChatView]:
+        cutoff = purge_cutoff(utc_now())
+        async with self._uow_factory() as uow:
+            await uow.chats.purge_deleted(cutoff)
+            deleted = await uow.chats.list_deleted(query.actor_id)
+            await uow.commit()
+
+        return [TrashChatView.from_deleted(item) for item in deleted]
+
+
+class PurgeTrash:
+    """Окончательно удаляет диалоги, удалённые до указанного момента."""
+
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    async def __call__(self, command: PurgeTrashCommand) -> int:
+        async with self._uow_factory() as uow:
+            removed = await uow.chats.purge_deleted(command.before)
+            await uow.commit()
+        return removed

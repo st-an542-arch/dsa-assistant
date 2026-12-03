@@ -65,7 +65,7 @@ test("при перезагрузке форма входа не мелькае�
   assert.equal($("#boot").hidden, false, "экран загрузки должен быть виден до JS");
   assert.equal($("#auth").hidden, true, "форма входа не должна быть видна до проверки сессии");
 
-  await import(pathToFileURL(path.join(site, "js/app.js")).href);
+  await import(pathToFileURL(path.join(site, "static/js/app.js")).href);
 
   await waitFor(() => Boolean(releaseProfile), "запрос профиля при восстановлении");
   assert.equal($("#boot").hidden, false, "экран загрузки виден во время проверки cookie");

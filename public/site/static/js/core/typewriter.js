@@ -139,7 +139,7 @@ export class Typewriter {
   }
 
   /** Мгновенно показывает весь полученный текст. */
-  flush() {
+  flush({ notifyDrain = false } = {}) {
     if (this._queue.length === 0) {
       return;
     }
@@ -147,6 +147,9 @@ export class Typewriter {
     this._queue = [];
     this._resetSpeed();
     this._onUpdate(this.text);
+    if (notifyDrain) {
+      this._onDrain();
+    }
   }
 
   /** Останавливает вывод; уже показанный текст сохраняется. */

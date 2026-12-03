@@ -1,8 +1,9 @@
 """Порт репозитория диалогов; реализация появится в infra."""
 
+from datetime import datetime
 from typing import Protocol
 
-from dsa_assistant.domain.chat.entities import Chat
+from dsa_assistant.domain.chat.entities import Chat, DeletedChat
 from dsa_assistant.domain.common.ids import ChatId, UserId
 
 
@@ -25,6 +26,18 @@ class ChatRepository(Protocol):
         """Сохраняет изменения существующего диалога."""
         ...
 
-    async def delete(self, chat_id: ChatId) -> None:
-        """Удаляет диалог вместе со всеми сообщениями."""
+    async def delete(self, chat_id: ChatId, *, now: datetime) -> None:
+        """Помещает диалог в корзину, сохраняя его сообщения."""
+        ...
+
+    async def list_deleted(self, user_id: UserId) -> list[DeletedChat]:
+        """Возвращает удалённые диалоги пользователя, начиная с последних."""
+        ...
+
+    async def restore(self, chat_id: ChatId, user_id: UserId) -> Chat | None:
+        """Возвращает удалённый диалог пользователя вместе с сообщениями."""
+        ...
+
+    async def purge_deleted(self, before: datetime) -> int:
+        """Окончательно удаляет диалоги, удалённые раньше указанного момента."""
         ...

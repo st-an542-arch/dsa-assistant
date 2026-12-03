@@ -90,7 +90,7 @@ class LocalModelAssistantGateway(AssistantGateway):
     def __init__(
         self,
         base_model: str,
-        lora_repo: str,
+        lora_repo: str | None,
         hf_token: str | None = None,
         max_new_tokens: int = 512,
         temperature: float = 0.6,
@@ -116,15 +116,21 @@ class LocalModelAssistantGateway(AssistantGateway):
         self._max_new_tokens = max_new_tokens
         self._temperature = temperature
 
-        self._tokenizer = AutoTokenizer.from_pretrained(base_model, token=hf_token)
+        local_only = lora_repo is None
+        self._tokenizer = AutoTokenizer.from_pretrained(
+            base_model, token=hf_token, local_files_only=local_only
+        )
         dtype = torch.float16 if torch.cuda.is_available() else torch.float32
         base = AutoModelForCausalLM.from_pretrained(
             base_model,
             dtype=dtype,
             device_map="auto",
             token=hf_token,
+            local_files_only=local_only,
         )
-        self._model = PeftModel.from_pretrained(base, lora_repo, token=hf_token)
+        self._model = (
+            PeftModel.from_pretrained(base, lora_repo, token=hf_token) if lora_repo else base
+        )
         self._model.eval()
 
     async def stream(self, turns: Sequence[AssistantTurn]) -> AsyncIterator[AssistantChunk]:
@@ -206,7 +212,16 @@ class CodeGeneratorAssistantGateway(LocalModelAssistantGateway):
         hf_token: str | None = None,
         max_new_tokens: int = 512,
         temperature: float = 0.6,
+        model_dir: str | None = None,
     ) -> None:
+        if model_dir:
+            super().__init__(
+                base_model=model_dir,
+                lora_repo=None,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+            )
+            return
         # Токен можно передать настройкой ASSISTANT_HF_TOKEN или переменной HF_TOKEN.
         super().__init__(
             base_model=_CODEGEN_BASE_MODEL,

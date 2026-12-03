@@ -45,3 +45,11 @@ class Chat:
     def touch(self, *, now: datetime | None = None) -> None:
         """Обновляет время последнего изменения."""
         self.updated_at = now if now is not None else utc_now()
+
+
+@dataclass(frozen=True, slots=True)
+class DeletedChat:
+    """Удалённый диалог в корзине вместе со временем удаления."""
+
+    chat: Chat
+    deleted_at: datetime

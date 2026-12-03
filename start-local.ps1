@@ -3,12 +3,15 @@
 #   .\start-local.ps1                      - start (free port is chosen automatically)
 #   .\start-local.ps1 -Stop                - stop, keep database volume
 #   .\start-local.ps1 -Stop -RemoveVolumes - stop and delete the database
+#   .\start-local.ps1 -Public              - publish via Cloudflare Tunnel
+#   .\start-local.ps1 -Public -Stop        - stop the public stack, keep its database
 #
-# From cmd: start.cmd  (or start.cmd -Stop)
+# From cmd: powershell.exe -NoProfile -ExecutionPolicy Bypass -File start-local.ps1
 [CmdletBinding()]
 param(
     [ValidateRange(0, 65535)]
     [int]$Port = 0,
+    [switch]$Public,
     [switch]$NoBrowser,
     [switch]$Stop,
     [switch]$RemoveVolumes,
@@ -18,6 +21,82 @@ param(
 $ErrorActionPreference = 'Stop'
 $composeFile = Join-Path $PSScriptRoot 'public\deploy\compose.frontend.yml'
 $envFile = Join-Path $PSScriptRoot '.env.quickstart'
+
+function Invoke-PublicStack {
+    param([string]$Name)
+
+    $prodEnv = Join-Path $PSScriptRoot '.env.production'
+    $prodCompose = Join-Path $PSScriptRoot 'docker-compose.prod.yml'
+    $tunnelCompose = Join-Path $PSScriptRoot 'deploy\compose.tunnel.yml'
+    if (-not (Test-Path -LiteralPath $prodEnv -PathType Leaf)) {
+        throw "Missing $prodEnv. Create it as documented in README.md, with SITE_DOMAIN=dsaassistant.ru, ACME_EMAIL, POSTGRES_PASSWORD, JWT_SECRET, and CLOUDFLARE_TUNNEL_TOKEN."
+    }
+
+    $composeArgs = @('-p', $Name, '--env-file', $prodEnv, '-f', $prodCompose, '-f', $tunnelCompose)
+    if ($Stop) {
+        $downArgs = @('down')
+        if ($RemoveVolumes) {
+            $downArgs += '-v'
+        }
+        & docker compose @composeArgs @downArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to stop public project $Name."
+        }
+        Write-Host "DSA Assistant public stack stopped (project $Name)."
+        return
+    }
+
+    $previousSecureCookie = $env:AUTH_COOKIE_SECURE
+    try {
+        $env:AUTH_COOKIE_SECURE = 'true'
+        # Inspect Compose's resolved settings without printing secrets to the console.
+        $resolved = & docker compose @composeArgs config --format json
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Invalid public configuration. Check .env.production and the Compose output above.'
+        }
+        $config = ($resolved -join "`n") | ConvertFrom-Json
+        if ($config.services.edge.environment.SITE_DOMAIN -ne 'dsaassistant.ru') {
+            throw 'Set SITE_DOMAIN=dsaassistant.ru in .env.production for this launcher.'
+        }
+        if ($config.services.db.environment.POSTGRES_PASSWORD -eq 'change-me-strong-password' -or
+            $config.services.app.environment.JWT_SECRET -eq 'change-me-48-bytes-random-secret') {
+            throw 'Replace the example POSTGRES_PASSWORD and JWT_SECRET before publishing.'
+        }
+
+        Write-Host "Starting DSA Assistant and Cloudflare Tunnel (project $Name)..."
+        & docker compose @composeArgs up --build --wait --wait-timeout 900
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Public startup failed. Check the build output and container logs in Docker Desktop.'
+        }
+    } finally {
+        $env:AUTH_COOKIE_SECURE = $previousSecureCookie
+    }
+
+    $url = 'https://dsaassistant.ru/'
+    $ready = $false
+    for ($attempt = 0; $attempt -lt 10; $attempt++) {
+        if ($attempt -gt 0) {
+            Start-Sleep -Seconds 2
+        }
+        try {
+            $result = Invoke-RestMethod -Uri ($url + 'ready') -TimeoutSec 5 -MaximumRedirection 0
+            if ($result.status -eq 'ok' -and $result.checks.database -eq 'ok') {
+                $ready = $true
+                break
+            }
+        } catch {
+            # Cloudflare can take a few seconds to register a new connector.
+        }
+    }
+    if (-not $ready) {
+        throw 'Containers started, but https://dsaassistant.ru/ready did not return application readiness. Check the cloudflared logs and the Published application route (HTTP -> web:80).'
+    }
+
+    Write-Host "Public readiness check passed: $url"
+    if (-not $NoBrowser) {
+        Start-Process $url
+    }
+}
 
 function Test-PortFree {
     param([int]$Value)
@@ -35,6 +114,13 @@ function Test-PortFree {
     }
 }
 
+if ($Public -and $PSBoundParameters.ContainsKey('Port')) {
+    throw '-Port is only available for local startup. Cloudflare Tunnel uses no published ports.'
+}
+if ($Public -and $PSBoundParameters.ContainsKey('ProjectName')) {
+    throw '-ProjectName is only available for local startup. Public mode uses dsa-assistant-site.'
+}
+
 if (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) {
     throw 'Docker CLI not found. Install and open Docker Desktop first.'
 }
@@ -47,6 +133,11 @@ if ($LASTEXITCODE -ne 0) {
 $engine = docker info --format '{{.OSType}}'
 if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') {
     throw 'Open Docker Desktop, wait until the engine starts, and select Linux containers.'
+}
+
+if ($Public) {
+    Invoke-PublicStack -Name 'dsa-assistant-site'
+    return
 }
 
 if ($Stop) {
@@ -120,7 +211,7 @@ try {
 
 $url = "http://127.0.0.1:$Port/"
 Write-Host "DSA Assistant is ready: $url"
-Write-Host "Stop: .\start-local.ps1 -Stop   (or start.cmd -Stop)"
+Write-Host "Stop: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-local.ps1 -Stop"
 if (-not $NoBrowser) {
     Start-Process $url
 }

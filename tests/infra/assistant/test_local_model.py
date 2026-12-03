@@ -42,3 +42,19 @@ def test_code_generator_uses_hf_token_fallback(monkeypatch: Any) -> None:
 
     assert captured["hf_token"] == "hf_from_env"
     assert captured["model_name"] == "local"
+
+
+def test_local_snapshot_does_not_use_remote_adapter_or_token(monkeypatch: Any) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_init(self: Any, **kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    monkeypatch.setattr(LocalModelAssistantGateway, "__init__", fake_init)
+    monkeypatch.setenv("HF_TOKEN", "unused")
+
+    CodeGeneratorAssistantGateway(model_dir="/models/qwen")
+
+    assert captured["base_model"] == "/models/qwen"
+    assert captured["lora_repo"] is None
+    assert "hf_token" not in captured

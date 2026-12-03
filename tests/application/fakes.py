@@ -14,7 +14,7 @@ from dsa_assistant.application.message.ports import (
     AssistantTurn,
     QueueUpdate,
 )
-from dsa_assistant.domain.chat.entities import Chat
+from dsa_assistant.domain.chat.entities import Chat, DeletedChat
 from dsa_assistant.domain.chat.value_objects import ChatTitle
 from dsa_assistant.domain.common.errors import ConflictError, NotFoundError
 from dsa_assistant.domain.common.ids import ChatId, MessageId, UserId
@@ -35,6 +35,10 @@ class InMemoryStore:
     users: dict[UserId, User] = field(default_factory=dict)
     chats: dict[ChatId, Chat] = field(default_factory=dict)
     messages: dict[MessageId, Message] = field(default_factory=dict)
+    # Корзина: удалённые диалоги пользователя и их сообщения.
+    deleted: dict[UserId, dict[ChatId, tuple[Chat, dict[MessageId, Message], datetime]]] = field(
+        default_factory=dict
+    )
     next_user_id: int = 1
     next_chat_id: int = 1
     next_message_id: int = 1
@@ -89,6 +93,7 @@ class FakeUnitOfWork:
         target.users = store.users
         target.chats = store.chats
         target.messages = store.messages
+        target.deleted = store.deleted
         target.next_user_id = store.next_user_id
         target.next_chat_id = store.next_chat_id
         target.next_message_id = store.next_message_id
@@ -204,12 +209,56 @@ class FakeChatRepository(_FakeRepository):
             raise NotFoundError("Диалог не найден")
         self._store.chats[chat.id] = chat
 
-    async def delete(self, chat_id: ChatId) -> None:
+    async def delete(self, chat_id: ChatId, *, now: datetime) -> None:
         self._raise_if_configured("chats.delete")
-        self._store.chats.pop(chat_id, None)
-        for message_id, message in list(self._store.messages.items()):
-            if message.chat_id == chat_id:
-                del self._store.messages[message_id]
+        chat = self._store.chats.pop(chat_id, None)
+        if chat is None:
+            return
+        messages = {
+            message_id: message
+            for message_id, message in self._store.messages.items()
+            if message.chat_id == chat_id
+        }
+        for message_id in messages:
+            del self._store.messages[message_id]
+        self._store.deleted.setdefault(chat.user_id, {})[chat_id] = (chat, messages, now)
+
+    async def list_deleted(self, user_id: UserId) -> list[DeletedChat]:
+        self._raise_if_configured("chats.list_deleted")
+        entries = self._store.deleted.get(user_id, {})
+        return sorted(
+            (
+                DeletedChat(chat=chat, deleted_at=moment)
+                for chat, _messages, moment in entries.values()
+            ),
+            key=lambda item: (item.deleted_at, item.chat.id or ChatId(0)),
+            reverse=True,
+        )
+
+    async def restore(self, chat_id: ChatId, user_id: UserId) -> Chat | None:
+        self._raise_if_configured("chats.restore")
+        entries = self._store.deleted.get(user_id, {})
+        entry = entries.pop(chat_id, None)
+        if entry is None:
+            return None
+        chat, messages, _deleted_at = entry
+        if not entries:
+            del self._store.deleted[user_id]
+        self._store.chats[chat.id] = chat
+        self._store.messages.update(messages)
+        return chat
+
+    async def purge_deleted(self, before: datetime) -> int:
+        self._raise_if_configured("chats.purge_deleted")
+        removed = 0
+        for user_id, entries in list(self._store.deleted.items()):
+            for chat_id, (_chat, _messages, moment) in list(entries.items()):
+                if moment < before:
+                    del entries[chat_id]
+                    removed += 1
+            if not entries:
+                del self._store.deleted[user_id]
+        return removed
 
 
 class FakeMessageRepository(_FakeRepository):

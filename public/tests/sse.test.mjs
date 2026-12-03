@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createSseParser } from "../site/js/core/sse.js";
+import { createSseParser } from "../site/static/js/core/sse.js";
 
 const PAYLOAD =
   'event: queued\ndata: {"position": 2}\n\n' +

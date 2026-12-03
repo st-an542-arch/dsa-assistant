@@ -61,6 +61,7 @@ class Settings(BaseSettings):
 
     # Локальная модель (assistant_backend=local): Qwen2.5-Coder + LoRA
     assistant_hf_token: str | None = None
+    assistant_model_dir: str | None = None
     assistant_max_new_tokens: int = Field(default=512, ge=1)
     assistant_temperature: float = Field(default=0.6, ge=0.0, le=2.0)
 

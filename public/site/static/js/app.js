@@ -47,6 +47,11 @@ let toastTimer = null;
 let menuChatId = null;
 let dragChatId = null;
 let dropBeforeId = null;
+let trash = createTrashState();
+
+function createTrashState() {
+  return { items: [], loaded: false, loading: false, open: false };
+}
 
 const storage = (() => {
   try {
@@ -82,6 +87,7 @@ function cacheDom() {
     "profile-initial", "profile-name", "logout", "menu-toggle", "scrim", "thread",
     "thread-inner", "welcome", "suggestions", "suggestions-block", "messages", "composer-form", "composer-input",
     "send-button", "chat-title", "chat-menu", "toast", "sr-status",
+    "trash-toggle", "trash-count", "trash-panel", "trash-close", "trash-list", "trash-empty",
   ];
   for (const id of ids) {
     els[id.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = document.getElementById(id);
@@ -103,11 +109,25 @@ function announce(text) {
   }
 }
 
-function showToast(message, tone = "info") {
+function showToast(message, tone = "info", action = null) {
   if (!els.toast) {
     return;
   }
-  els.toast.textContent = message;
+  els.toast.textContent = "";
+  const text = document.createElement("span");
+  text.textContent = message;
+  els.toast.append(text);
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast__action";
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      els.toast.hidden = true;
+      action.onClick();
+    });
+    els.toast.append(button);
+  }
   els.toast.classList.toggle("toast--error", tone === "error");
   els.toast.hidden = false;
   if (toastTimer) {
@@ -117,7 +137,7 @@ function showToast(message, tone = "info") {
     () => {
       els.toast.hidden = true;
     },
-    tone === "error" ? 6000 : 3600,
+    tone === "error" ? 6000 : action ? 10000 : 3600,
   );
 }
 
@@ -211,11 +231,36 @@ function appendRichText(container, text) {
       const code = document.createElement("code");
       code.textContent = codeText.replace(/\n$/, "");
       pre.append(code);
-      container.append(pre);
+      container.append(buildCodeBlock(code));
     } else {
       appendPlainText(container, part);
     }
   });
+}
+
+/** Оборачивает блок кода в контейнер с кнопкой копирования. */
+function buildCodeBlock(code) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "code-block";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "code-copy";
+  button.textContent = "Копировать";
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent ?? "");
+      button.textContent = "Скопировано";
+      window.setTimeout(() => {
+        button.textContent = "Копировать";
+      }, 1600);
+    } catch {
+      showToast("Не удалось скопировать код.", "error");
+    }
+  });
+
+  wrapper.append(button, code.parentElement ?? code);
+  return wrapper;
 }
 
 /* Авторизация вынесена в features/auth.js */
@@ -259,6 +304,12 @@ async function enterApp(user) {
       showToast(error?.message || "Не удалось загрузить список диалогов.", "error");
     }
   }
+
+  trash = createTrashState();
+  if (els.trashToggle) {
+    els.trashToggle.hidden = false;
+  }
+  void loadTrash();
 
   state.activeId = DRAFT_CHAT_ID;
   renderSidebar();
@@ -318,6 +369,8 @@ function resetSession({ message = "", announcement = "" } = {}) {
   closeSidebar();
   els.app.hidden = true;
   els.auth.hidden = false;
+  trash = createTrashState();
+  renderTrash();
   if (els.boot) {
     els.boot.hidden = true;
   }
@@ -555,13 +608,6 @@ async function deleteChat(chatId) {
   if (!chat || chat.isDraft) {
     return;
   }
-  const confirmed = window.confirm(
-    `Удалить диалог «${chat.title}»? Это действие нельзя отменить.`,
-  );
-  if (!confirmed) {
-    return;
-  }
-
   try {
     await api.deleteChat(chat.id);
   } catch (error) {
@@ -586,8 +632,134 @@ async function deleteChat(chatId) {
   renderSidebar();
   renderThread({ anchor: "bottom" });
   syncComposer();
-  showToast("Диалог удалён.");
-  announce("Диалог удалён.");
+  void loadTrash();
+  showToast("Диалог перемещён в корзину.", "info", {
+    label: "Вернуть",
+    onClick: () => void restoreTrashChat(chatId),
+  });
+  announce("Диалог перемещён в корзину.");
+}
+
+/* Корзина удалённых диалогов */
+
+async function loadTrash() {
+  if (trash.loading) {
+    return;
+  }
+  trash.loading = true;
+  try {
+    const items = await api.listTrash();
+    trash.items = Array.isArray(items) ? items : [];
+    trash.loaded = true;
+    renderTrash();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.isUnauthorized)) {
+      showToast(error?.message || "Не удалось загрузить корзину.", "error");
+    }
+  } finally {
+    trash.loading = false;
+  }
+}
+
+function formatDeletedAt(value) {
+  const moment = new Date(value);
+  if (Number.isNaN(moment.getTime())) {
+    return "";
+  }
+  return moment.toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function renderTrash() {
+  if (!els.trashList) {
+    return;
+  }
+  const count = trash.items.length;
+  if (els.trashToggle) {
+    els.trashToggle.hidden = Boolean(els.app?.hidden);
+    els.trashToggle.classList.toggle("is-open", trash.open);
+    els.trashToggle.setAttribute("aria-expanded", String(trash.open));
+  }
+  if (els.trashCount) {
+    els.trashCount.textContent = String(count);
+    els.trashCount.hidden = count === 0;
+  }
+  if (els.trashTitle) {
+    els.trashTitle.textContent = count > 0 ? `Корзина · ${count}` : "Корзина";
+  }
+  if (els.trashPanel) {
+    els.trashPanel.hidden = !trash.open;
+  }
+
+  els.trashList.textContent = "";
+  for (const item of trash.items) {
+    const row = document.createElement("div");
+    row.className = "trash-item";
+    row.dataset.chatId = String(item.id);
+
+    const info = document.createElement("div");
+    info.className = "trash-item__info";
+    const title = document.createElement("p");
+    title.className = "trash-item__title";
+    title.textContent = item.title;
+    title.title = item.title;
+    const meta = document.createElement("p");
+    meta.className = "trash-item__meta";
+    meta.textContent = item.deletedAt ? `Удалён ${formatDeletedAt(item.deletedAt)}` : "";
+    info.append(title, meta);
+
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.className = "trash-item__restore";
+    restore.dataset.action = "restore";
+    restore.dataset.chatId = String(item.id);
+    restore.textContent = "Вернуть";
+
+    row.append(info, restore);
+    els.trashList.append(row);
+  }
+  if (els.trashEmpty) {
+    els.trashEmpty.hidden = count > 0;
+  }
+}
+
+function toggleTrash(forceOpen) {
+  trash.open = typeof forceOpen === "boolean" ? forceOpen : !trash.open;
+  renderTrash();
+  if (trash.open) {
+    void loadTrash();
+  }
+}
+
+async function restoreTrashChat(chatId) {
+  try {
+    const restored = await api.restoreChat(chatId);
+    trash.items = trash.items.filter((item) => String(item.id) !== String(chatId));
+    renderTrash();
+    const chat = ensureChat(state, restored);
+    chat.loaded = false;
+    state.order = [
+      String(chat.id),
+      ...state.order.filter((id) => id !== String(chat.id)),
+    ];
+    if (state.hasCustomOrder) {
+      persistOrder();
+    }
+    renderSidebar();
+    await openChat(chat.id);
+    toggleTrash(false);
+    showToast("Диалог восстановлен.");
+    announce("Диалог восстановлен.");
+  } catch (error) {
+    if (!(error instanceof ApiError && error.isUnauthorized)) {
+      showToast(error?.message || "Не удалось восстановить диалог.", "error");
+    }
+    void loadTrash();
+  }
 }
 
 /* Порядок: клавиатура и перетаскивание */
@@ -900,6 +1072,9 @@ function renderThread({ anchor = "keep" } = {}) {
   updateComposerState();
 
   window.requestAnimationFrame(() => {
+    if (activeChat(state) !== chat) {
+      return;
+    }
     if (anchor === "bottom") {
       thread.scrollTop = thread.scrollHeight;
     } else if (anchor === "restore") {
@@ -963,7 +1138,7 @@ async function openChat(chatId) {
     return;
   }
   const sameChat = String(state.activeId) === String(chatId);
-  state.activeId = chat.id;
+  activateChat(chat.id);
   hideMenu();
   closeSidebar();
   renderSidebar();
@@ -978,11 +1153,15 @@ async function openChat(chatId) {
 }
 
 async function createChatFromDraft(draft, text) {
+  const session = state;
   draft.creating = true;
   updateComposerState();
 
   try {
     const created = await api.createChat(deriveChatTitle(text));
+    if (state !== session) {
+      return null;
+    }
     const chat = normalizeChat(created);
     chat.loaded = true;
     chat.draft = "";
@@ -992,13 +1171,20 @@ async function createChatFromDraft(draft, text) {
       String(chat.id),
       ...state.order.filter((id) => id !== String(chat.id)),
     ];
-    state.activeId = String(chat.id);
-    state.draft = createDraftChat();
+    if (state.draft === draft) {
+      if (activeChat(state) === draft) {
+        activateChat(chat.id);
+      }
+      state.draft = createDraftChat();
+    }
     if (state.hasCustomOrder) {
       persistOrder();
     }
     return chat;
   } catch (error) {
+    if (state !== session) {
+      return null;
+    }
     draft.creating = false;
     draft.draft = text;
     if (!(error instanceof ApiError && error.isUnauthorized)) {
@@ -1060,7 +1246,9 @@ async function onSend(event) {
   chat.status = { kind: "queued" };
 
   renderSidebar();
-  renderThread({ anchor: "bottom" });
+  if (activeChat(state) === chat) {
+    renderThread({ anchor: "bottom" });
+  }
   updateComposerState();
 
   void runStream(chat, text, userMessage, assistantMessage);
@@ -1083,7 +1271,7 @@ function finishStream(chat, userMessage, assistantMessage, payload) {
     userMessage.createdAt = user.createdAt;
   }
 
-  if (!chat.typewriter || chat.typewriter.isIdle) {
+  if (activeChat(state) !== chat || !chat.typewriter || chat.typewriter.isIdle) {
     finalizeCompleted(chat, userMessage, assistantMessage);
   }
 }
@@ -1223,6 +1411,9 @@ async function runStream(chat, content, userMessage, assistantMessage) {
       }
       setStatus(chat, { kind: "generating" }, assistantMessage);
       typewriter.write(text);
+      if (activeChat(state) !== chat) {
+        typewriter.flush();
+      }
       return;
     }
 
@@ -1273,9 +1464,17 @@ async function runStream(chat, content, userMessage, assistantMessage) {
   }
 }
 
+function activateChat(chatId) {
+  const previous = activeChat(state);
+  state.activeId = chatId;
+  if (previous && previous !== activeChat(state)) {
+    previous.typewriter?.flush({ notifyDrain: true });
+  }
+}
+
 function startNewChat() {
   hideMenu();
-  state.activeId = DRAFT_CHAT_ID;
+  activateChat(DRAFT_CHAT_ID);
   if (state.draft.messages.length > 0) {
     state.draft = createDraftChat();
   }
@@ -1446,6 +1645,25 @@ function wireEvents() {
   });
   els.scrim.addEventListener("click", closeSidebar);
 
+  els.trashToggle?.addEventListener("click", () => toggleTrash());
+  els.trashClose?.addEventListener("click", () => toggleTrash(false));
+  els.trashList?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action='restore']");
+    if (button) {
+      void restoreTrashChat(button.dataset.chatId);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!trash.open) {
+      return;
+    }
+    if (els.trashPanel?.contains(event.target) || els.trashToggle?.contains(event.target)) {
+      return;
+    }
+    toggleTrash(false);
+  });
+
   document.addEventListener("click", (event) => {
     if (els.menu.hidden) {
       return;
@@ -1466,6 +1684,8 @@ function wireEvents() {
       trigger?.focus({ preventScroll: true });
     } else if (els.sidebar.classList.contains("is-open")) {
       closeSidebar();
+    } else if (trash.open) {
+      toggleTrash(false);
     }
   });
 

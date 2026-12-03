@@ -27,6 +27,7 @@ def build_assistant(
             hf_token=settings.assistant_hf_token,
             max_new_tokens=settings.assistant_max_new_tokens,
             temperature=settings.assistant_temperature,
+            model_dir=settings.assistant_model_dir,
         )
     elif backend == "stub":
         gateway = StubAssistantGateway(

@@ -33,56 +33,67 @@ src/dsa_assistant/
 `public/site/js/contracts.js`; тест `tests/interfaces/api/test_frontend_contracts.py`
 сверяет их с OpenAPI и доменными константами, чтобы имена не расходились.
 
-## Быстрый запуск сайта в Docker Desktop (Windows)
+## Публичный запуск в Docker Desktop (Windows)
 
-Достаточно **одного файла** — `start.cmd`:
+1. Запустите Docker Desktop в режиме Linux-контейнеров. Для генерации на GPU
+   проверьте, что Docker Desktop использует WSL 2 и видит NVIDIA GPU.
+2. В Cloudflare Zero Trust настройте маршрут `dsaassistant.ru` → `HTTP` → `web:80`.
+   Если маршрут уже работает, повторно создавать его не нужно.
+3. В корне репозитория создайте локальный `.env.production` (или оставьте действующий):
+   ```dotenv
+   SITE_DOMAIN=dsaassistant.ru
+   ACME_EMAIL=admin@example.com
+   POSTGRES_PASSWORD=
+   JWT_SECRET=
+   CLOUDFLARE_TUNNEL_TOKEN=
+   AUTH_COOKIE_SECURE=true
+   ```
+   Укажите свою почту, стойкий URL-безопасный пароль PostgreSQL, случайный JWT-секрет
+   и токен коннектора Cloudflare. Для существующей БД пароль и JWT-секрет не меняйте
+   при обычном обновлении. `ACME_EMAIL` обязателен для проверки конфигурации Compose,
+   хотя Caddy в режиме туннеля не запускается. Файл хранится в репозитории вместе
+   с рабочими значениями — так проект запускается на новом компьютере без настройки.
+   Токен Cloudflare, пароль БД и JWT-секрет считаются скомпрометированными для всех,
+   у кого есть доступ к репозиторию; при утечке перевыпустите токен туннеля.
+4. Подготовленный снимок модели разместите в `models/qwen/` в корне репозитория:
+   там должны лежать `model.safetensors`, `config.json`, файлы токенизатора и шаблон чата.
+   Веса не входят в Git: на новом компьютере скопируйте готовую папку с рабочего хоста.
+   Модель загружается с диска, токен Hugging Face для неё не нужен.
+5. В PowerShell из корня репозитория выполните:
 
-1. Откройте Docker Desktop и дождитесь запуска Docker Engine в режиме Linux-контейнеров.
-2. Откройте папку репозитория в проводнике, введите `cmd` в адресной строке и нажмите Enter
-   (или откройте терминал в этой папке).
-3. Выполните:
-
-   ```bat
-   start.cmd
+   ```powershell
+   docker compose -f compose.desktop.yml -f deploy/compose.model.yml up -d --build --wait --wait-timeout 900
    ```
 
-Скрипт сам:
+   Для **обновления уже запущенного сайта** пересоберите и пересоздайте только `app`:
 
-- выберет свободный порт в диапазоне 8000–8099 (если 8000 занят, будет 8001 и т. д.);
-- создаст `.env.quickstart` со случайным JWT-секретом при первом запуске;
-- соберёт и запустит `db`, `app`, `web` в отдельном compose-проекте `dsa-assistant-local`;
-- дождётся готовности и откроет браузер с адресом вида `http://127.0.0.1:8000/`.
+   ```powershell
+   docker compose -f compose.desktop.yml -f deploy/compose.model.yml build app
+   docker compose -f compose.desktop.yml -f deploy/compose.model.yml up -d --no-deps --no-build --wait --wait-timeout 180 app
+   ```
 
-Порт и адрес печатаются в консоли. Первый запуск занимает несколько минут;
-Python, Node.js и PostgreSQL отдельно ставить не нужно.
+После первого запуска управляйте проектом в **Docker Desktop → Containers → dsa-assistant-site**.
+Не запускайте второй публичный проект с тем же туннелем и отдельной БД. Проверьте
+[готовность сайта](https://dsaassistant.ru/ready), затем отправьте вопрос в чате:
+`/ready` проверяет только PostgreSQL, а не генерацию. Логи модели — в `app`, логи туннеля —
+в `cloudflared`. [Инструкции по настройке туннеля и откату](deploy/README.md).
 
-Остановка и данные:
-
-```bat
-start.cmd -Stop                REM остановить, БД сохранить
-start.cmd -Stop -RemoveVolumes REM остановить и удалить БД
-```
-
-PowerShell-вариант того же скрипта (полезно для флагов `-NoBrowser` и `-Port`):
+### Локальный запуск без туннеля
 
 ```powershell
-.\start-local.ps1
-.\start-local.ps1 -Port 8081 -NoBrowser
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-local.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-local.ps1 -Stop
 ```
 
-Скрипт обходит политику выполнения PowerShell для своего процесса, менять системные
-настройки не требуется. В **Docker Desktop → Containers** стенд виден как
-**`dsa-assistant-local`**: там доступны логи и перезапуск без пересборки.
-
-Сайт доступен только на этом компьютере по HTTP. Для публикации на домене используйте
-[отдельную конфигурацию HTTPS](deploy/README.md).
+Скрипт выбирает свободный порт на `127.0.0.1` и запускает отдельный проект
+`dsa-assistant-local` с заглушкой. `-Stop` сохраняет данные локальной БД.
 
 ## Запуск только API без Docker
 
 Требования: Python 3.12, [uv](https://docs.astral.sh/uv/), PostgreSQL 16.
+Создайте локальный `.env` с `DATABASE_URL` для вашей БД и случайным `JWT_SECRET`.
 
 ```bash
-cp .env.example .env
 uv sync
 uv run alembic upgrade head
 uv run uvicorn dsa_assistant.interfaces.api.app:app --reload --no-access-log
@@ -135,7 +146,7 @@ docker compose up --build
 публикуется только `edge`, а `app` и `db` доступны лишь внутри сети Compose.
 
 ```powershell
-Copy-Item .env.production.example .env.production   # SITE_DOMAIN, ACME_EMAIL, JWT_SECRET
+# Создайте .env.production с SITE_DOMAIN, ACME_EMAIL, POSTGRES_PASSWORD и JWT_SECRET.
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
@@ -195,8 +206,17 @@ TLS завершается в Cloudflare; порядок настройки — 
 | `GET` | `/api/chats/{chat_id}` | Диалог |
 | `PATCH` | `/api/chats/{chat_id}` | Переименование диалога |
 | `DELETE` | `/api/chats/{chat_id}` | Удаление диалога |
+| `GET` | `/api/chats/trash` | Корзина удалённых диалогов |
+| `POST` | `/api/chats/{chat_id}/restore` | Восстановление диалога из корзины |
 | `GET` | `/api/chats/{chat_id}/messages` | Сообщения диалога (`limit`, `offset`) |
 | `POST` | `/api/chats/{chat_id}/messages/stream` | Ответ ассистента потоком SSE |
+
+Удаление в интерфейсе выполняется сразу, без окна подтверждения: диалог попадает
+в корзину, доступную кнопкой в правом нижнем углу. Корзина хранит все удалённые
+диалоги, любой из них можно вернуть вместе с перепиской. Диалог хранится в корзине
+24 часа: после этого он удаляется окончательно (фоновая проверка раз в час, а также
+при открытии корзины). Восстановление диалога, которого нет в корзине, возвращает
+`404 not_found`.
 
 После входа и регистрации сервер выставляет HttpOnly-cookie `access_token`
 (`SameSite=Lax`, `Max-Age` равен TTL токена). Браузерный интерфейс полагается на

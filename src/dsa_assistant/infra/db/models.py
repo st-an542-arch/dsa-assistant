@@ -59,6 +59,8 @@ class Chat(Base):
 
     __tablename__ = "chats"
 
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     chat_id: Mapped[int] = mapped_column(
         BigInteger,
         Identity(always=True),
@@ -92,7 +94,10 @@ class Chat(Base):
         passive_deletes=True,
     )
 
-    __table_args__ = (Index("idx_chats_user_id", "user_id"),)
+    __table_args__ = (
+        Index("idx_chats_user_id", "user_id"),
+        Index("idx_chats_deleted_at", "user_id", "deleted_at"),
+    )
 
 
 class Message(Base):

@@ -1,0 +1,20 @@
+services:
+  app:
+    image: dsa-assistant-site-app:model
+    build:
+      args:
+        INSTALL_LOCAL_MODEL: "1"
+    environment:
+      ASSISTANT_BACKEND: local
+      ASSISTANT_MODEL_DIR: /models/qwen
+      ASSISTANT_MAX_CONCURRENT: "1"
+      ASSISTANT_MAX_NEW_TOKENS: "384"
+      ASSISTANT_QUEUE_LIMIT: "8"
+      USE_HUB_KERNELS: "NO"
+    volumes:
+      - type: bind
+        source: ./models/qwen
+        target: /models/qwen
+        read_only: true
+        bind:
+          create_host_path: false

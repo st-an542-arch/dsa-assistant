@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from dsa_assistant.application.chat.dto import ChatView
+from dsa_assistant.application.chat.dto import ChatView, TrashChatView
 from dsa_assistant.application.message.dto import MessageView
 from dsa_assistant.application.user.dto import AuthResult, UserProfile
 from dsa_assistant.domain.message.enums import MessageRole
@@ -90,6 +90,23 @@ class ChatResponse(BaseModel):
             title=view.title,
             created_at=view.created_at,
             updated_at=view.updated_at,
+        )
+
+
+class TrashChatResponse(ChatResponse):
+    """Удалённый диалог в корзине с временем удаления."""
+
+    deleted_at: datetime
+
+    @classmethod
+    def from_trash_view(cls, view: TrashChatView) -> "TrashChatResponse":
+        """Создаёт ответ из представления корзины."""
+        return cls(
+            id=int(view.id),
+            title=view.title,
+            created_at=view.created_at,
+            updated_at=view.updated_at,
+            deleted_at=view.deleted_at,
         )
 
 

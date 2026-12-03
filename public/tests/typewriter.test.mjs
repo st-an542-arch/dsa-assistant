@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { Typewriter, adaptiveIntervalMs, splitGraphemes } from "../site/js/core/typewriter.js";
-import { OUTPUT, TYPEWRITER_INTERVAL_MS, TYPEWRITER_MIN_INTERVAL_MS } from "../site/js/config.js";
+import { Typewriter, adaptiveIntervalMs, splitGraphemes } from "../site/static/js/core/typewriter.js";
+import { OUTPUT, TYPEWRITER_INTERVAL_MS, TYPEWRITER_MIN_INTERVAL_MS } from "../site/static/js/config.js";
 
 test("делит текст на графемы, не разрывая эмодзи", () => {
   assert.deepEqual(splitGraphemes("a👩‍💻b"), ["a", "👩‍💻", "b"]);

@@ -43,11 +43,7 @@ dig +short assistant.example.ru
 
 ## Шаг 2. Настройки
 
-```bash
-cp .env.production.example .env.production
-```
-
-Впишите свои значения:
+Создайте локальный `.env.production` в корне репозитория и впишите свои значения:
 
 - `SITE_DOMAIN` — домен без схемы и слэша: `assistant.example.ru`;
 - `ACME_EMAIL` — рабочая почта для Let's Encrypt;
@@ -168,18 +164,32 @@ Let's Encrypt не нужен, порты на роутере открывать
    `<tunnel-id>.cfargotunnel.com`; при необходимости добавьте его вручную
    (Type `CNAME`, Name `@`, Proxy status — Proxied).
 
-   Если Cloudflare отдаёт ошибку **525**, переключите **SSL/TLS → Overview**
-   в режим **Flexible**: туннель и участок до `web:80` уже зашифрованы, а Nginx
-   внутри слушает обычный HTTP. Строгий **Full (strict)** возможен после
-   выпуска Cloudflare Origin Certificate и настройки HTTPS в Nginx.
+   Для маршрута туннеля тип сервиса должен быть `HTTP`: Nginx слушает HTTP
+   внутри сети Docker, а Cloudflare обеспечивает публичный HTTPS. Если появляется
+   **525**, проверьте, что DNS направляет домен в туннель, а не на старый сервер.
 
-3. Скопируйте токен туннеля в `.env.production`:
-
-   ```dotenv
-   CLOUDFLARE_TUNNEL_TOKEN=eyJh...
-   ```
+3. Создайте локальный `.env.production` по [инструкции в основном README](../README.md).
+   Укажите `SITE_DOMAIN=dsaassistant.ru`, `ACME_EMAIL`, `POSTGRES_PASSWORD`, `JWT_SECRET`,
+   `AUTH_COOKIE_SECURE=true` и `CLOUDFLARE_TUNNEL_TOKEN`. Файл хранится в Git:
+   доступ к репозиторию даёт доступ к токену туннеля и секретам БД.
 
 4. Запустите сайт вместе с туннелем:
+
+   На Windows с Docker Desktop:
+
+   ```powershell
+   docker compose -f compose.desktop.yml -f deploy/compose.model.yml up -d --build --wait --wait-timeout 900
+   ```
+
+   Compose создаёт проект `dsa-assistant-site`. Для запуска и остановки существующих
+   контейнеров используйте Docker Desktop. После первого запуска проверьте `/ready` по HTTPS.
+
+   Если этот туннель уже запущен из другой копии проекта, успешный ответ
+   `/ready` не показывает, какой коннектор его обслужил. При переносе сначала
+   перенесите нужные данные БД и согласуйте переключение: не оставляйте одновременно
+   две копии с разными БД на одном туннеле.
+
+   Альтернативная команда для базового запуска **без локальных весов**:
 
    ```bash
    docker compose --env-file .env.production \
@@ -194,6 +204,36 @@ SSE проходит через туннель без изменений: `proxy
 Токен туннеля — секрет: он лежит только в `.env.production`, который не коммитится.
 
 ## Обновление и эксплуатация
+
+### Публичный запуск с локальной Qwen
+
+Для проекта `dsa-assistant-site` положите подготовленный снимок Transformers
+(объединённые веса Qwen и LoRA, конфигурация модели и токенизатор) в `models/qwen`
+относительно корня репозитория. Этот каталог не входит в Git или Docker-образ.
+При запуске он монтируется только для чтения, загрузка весов из сети не требуется.
+Для преобразования полного PEFT-чекпойнта используется `scripts/prepare_qwen.py`.
+
+Если публичный проект уже запущен, из корня репозитория выполните:
+
+```powershell
+docker compose -f compose.desktop.yml -f deploy/compose.model.yml build app
+docker compose -f compose.desktop.yml -f deploy/compose.model.yml up -d --no-deps --wait --wait-timeout 180 app
+```
+
+Команды меняют только `app`; текущие PostgreSQL, веб-сервис и туннель остаются
+в том же проекте. Первый запуск всего стека требует `up -d --build --wait`
+без `--no-deps` и без имени сервиса. Если предыдущий образ сохранён с тегом
+`rollback`, для отката на заглушку выполните из корня репозитория:
+
+```powershell
+docker tag dsa-assistant-site-app:rollback dsa-assistant-site-app:latest
+$env:ASSISTANT_BACKEND = 'stub'
+docker compose -f compose.desktop.yml up -d --no-deps --no-build --pull never --wait app
+Remove-Item Env:ASSISTANT_BACKEND
+```
+
+Проверка `/ready` подтверждает доступность PostgreSQL; для проверки модели отправьте
+сообщение в чат и убедитесь, что ответ приходит потоком.
 
 ```bash
 git pull

@@ -9,14 +9,18 @@ from dsa_assistant.application.chat.dto import (
     DeleteChatCommand,
     GetChatQuery,
     ListChatsQuery,
+    ListTrashQuery,
     RenameChatCommand,
+    RestoreChatCommand,
 )
 from dsa_assistant.application.chat.use_cases import (
     CreateChat,
     DeleteChat,
     GetChat,
     ListChats,
+    ListTrash,
     RenameChat,
+    RestoreChat,
 )
 from dsa_assistant.domain.common.ids import ChatId
 from dsa_assistant.interfaces.api.deps import (
@@ -25,12 +29,15 @@ from dsa_assistant.interfaces.api.deps import (
     get_delete_chat,
     get_get_chat,
     get_list_chats,
+    get_list_trash,
     get_rename_chat,
+    get_restore_chat,
 )
 from dsa_assistant.interfaces.api.schemas import (
     ChatResponse,
     CreateChatRequest,
     RenameChatRequest,
+    TrashChatResponse,
 )
 
 router = APIRouter(prefix="/chats", tags=["chats"])
@@ -54,6 +61,27 @@ async def create_chat(
 ) -> ChatResponse:
     """Создаёт новый диалог."""
     chat = await use_case(CreateChatCommand(actor_id=actor_id, title=request.title))
+    return ChatResponse.from_view(chat)
+
+
+@router.get("/trash", response_model=list[TrashChatResponse])
+async def list_trash(
+    actor_id: CurrentUserId,
+    use_case: Annotated[ListTrash, Depends(get_list_trash)],
+) -> list[TrashChatResponse]:
+    """Возвращает удалённые диалоги пользователя."""
+    deleted = await use_case(ListTrashQuery(actor_id=actor_id))
+    return [TrashChatResponse.from_trash_view(item) for item in deleted]
+
+
+@router.post("/{chat_id}/restore", response_model=ChatResponse)
+async def restore_chat(
+    chat_id: int,
+    actor_id: CurrentUserId,
+    use_case: Annotated[RestoreChat, Depends(get_restore_chat)],
+) -> ChatResponse:
+    """Возвращает удалённый диалог пользователя из корзины."""
+    chat = await use_case(RestoreChatCommand(actor_id=actor_id, chat_id=ChatId(chat_id)))
     return ChatResponse.from_view(chat)
 
 

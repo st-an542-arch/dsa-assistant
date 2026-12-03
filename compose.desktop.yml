@@ -1,0 +1,9 @@
+# Public deployment for https://dsaassistant.ru (Cloudflare route: HTTP -> web:80).
+# Run once with Docker Compose, then manage dsa-assistant-site in Docker Desktop.
+name: dsa-assistant-site
+
+include:
+  - path:
+      - docker-compose.prod.yml
+      - deploy/compose.tunnel.yml
+    env_file: .env.production

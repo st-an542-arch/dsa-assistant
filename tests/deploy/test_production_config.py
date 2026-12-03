@@ -9,7 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_PROD = PROJECT_ROOT / "docker-compose.prod.yml"
 CADDYFILE = PROJECT_ROOT / "deploy" / "Caddyfile"
-ENV_EXAMPLE = PROJECT_ROOT / ".env.production.example"
+README = PROJECT_ROOT / "README.md"
 GITIGNORE = PROJECT_ROOT / ".gitignore"
 TUNNEL_COMPOSE = PROJECT_ROOT / "deploy" / "compose.tunnel.yml"
 NGINX_CONF = PROJECT_ROOT / "public" / "deploy" / "nginx.conf"
@@ -44,19 +44,21 @@ def test_prod_compose_requires_domain_and_secure_cookie() -> None:
     assert "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro" in compose
 
 
-def test_env_example_documents_domain_placeholders() -> None:
-    example = ENV_EXAMPLE.read_text(encoding="utf-8")
+def test_readme_documents_production_settings_without_secrets() -> None:
+    readme = README.read_text(encoding="utf-8").split("```dotenv", 1)[1].split("```", 1)[0]
+    settings = dict(line.strip().split("=", 1) for line in readme.strip().splitlines())
 
-    assert "SITE_DOMAIN=" in example
-    assert "ACME_EMAIL=" in example
-    assert "AUTH_COOKIE_SECURE=true" in example
-    assert "JWT_SECRET=" in example
+    assert settings["SITE_DOMAIN"] == "dsaassistant.ru"
+    assert settings["ACME_EMAIL"]
+    assert settings["AUTH_COOKIE_SECURE"] == "true"
+    for secret in ("POSTGRES_PASSWORD", "JWT_SECRET", "CLOUDFLARE_TUNNEL_TOKEN"):
+        assert settings[secret] == ""
 
 
-def test_production_secrets_are_ignored_by_git() -> None:
+def test_production_env_file_is_tracked_by_git() -> None:
     ignored = GITIGNORE.read_text(encoding="utf-8").splitlines()
 
-    assert ".env.production" in {line.strip() for line in ignored}
+    assert ".env.production" not in {line.strip() for line in ignored}
 
 
 def test_tunnel_mode_needs_no_inbound_ports() -> None:

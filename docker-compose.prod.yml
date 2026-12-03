@@ -3,7 +3,7 @@ name: dsa-assistant-prod
 # Публичный запуск: сайт и API доступны только через HTTPS.
 # Порты 80/443 публикует Caddy, остальные сервисы видны только внутри сети.
 #
-#   Copy-Item .env.production.example .env.production
+#   Create .env.production as documented in README.md.
 #   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 
 services:

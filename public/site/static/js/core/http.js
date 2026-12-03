@@ -153,6 +153,14 @@ export class ApiClient {
     });
   }
 
+  listTrash() {
+    return this.request(ENDPOINTS.trash);
+  }
+
+  restoreChat(chatId) {
+    return this.request(ENDPOINTS.restore(chatId), { method: "POST" });
+  }
+
   renameChat(chatId, title) {
     return this.request(ENDPOINTS.chat(chatId), {
       method: "PATCH",

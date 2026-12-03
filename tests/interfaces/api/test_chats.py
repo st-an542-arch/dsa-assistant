@@ -159,7 +159,7 @@ def test_delete_chat_returns_204(
     auth_headers: dict[str, str],
     store: InMemoryStore,
 ) -> None:
-    """Удаление убирает диалог и его сообщения."""
+    """Удаление сразу скрывает диалог, сохраняя его для восстановления."""
     chat = seed_chat(store, UserId(1))
     seed_message(store, ChatId(chat.id))
 
@@ -169,6 +169,37 @@ def test_delete_chat_returns_204(
     assert response.content == b""
     assert chat.id not in store.chats
     assert store.messages == {}
+    assert ChatId(chat.id) in store.deleted[UserId(1)]
+
+
+def test_restore_last_deleted_chat_with_messages(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    store: InMemoryStore,
+) -> None:
+    """Восстановление возвращает диалог вместе с сообщениями."""
+    chat = seed_chat(store, UserId(1), title="Восстановить")
+    seed_message(store, ChatId(chat.id), content="Вопрос")
+    assert client.delete(f"/api/chats/{chat.id}", headers=auth_headers).status_code == 204
+
+    response = client.post(f"/api/chats/{chat.id}/restore", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()["id"] == chat.id
+    assert response.json()["title"] == "Восстановить"
+    assert chat.id in store.chats
+    assert len(store.messages) == 1
+
+
+def test_restore_missing_chat_returns_404(
+    client: TestClient,
+    auth_headers: dict[str, str],
+) -> None:
+    """Если удалённых диалогов нет, восстановление отвечает 404."""
+    response = client.post("/api/chats/999/restore", headers=auth_headers)
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
 
 
 def test_delete_foreign_chat_returns_404(
@@ -192,3 +223,23 @@ def test_chats_require_authentication(client: TestClient) -> None:
     assert client.get("/api/chats/1").status_code == 401
     assert client.patch("/api/chats/1", json={"title": "x"}).status_code == 401
     assert client.delete("/api/chats/1").status_code == 401
+    assert client.post("/api/chats/1/restore").status_code == 401
+    assert client.get("/api/chats/trash").status_code == 401
+
+
+def test_trash_lists_all_deleted_chats(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    store: InMemoryStore,
+) -> None:
+    """Корзина возвращает все удалённые диалоги пользователя."""
+    first = seed_chat(store, UserId(1), title="Первый")
+    second = seed_chat(store, UserId(1), title="Второй")
+    for chat in (first, second):
+        assert client.delete(f"/api/chats/{chat.id}", headers=auth_headers).status_code == 204
+
+    response = client.get("/api/chats/trash", headers=auth_headers)
+
+    assert response.status_code == 200
+    titles = {item["title"] for item in response.json()}
+    assert titles == {"Первый", "Второй"}

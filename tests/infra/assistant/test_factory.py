@@ -37,11 +37,13 @@ def test_local_backend_passes_model_settings(monkeypatch: Any) -> None:
             hf_token: str | None = None,
             max_new_tokens: int = 512,
             temperature: float = 0.6,
+            model_dir: str | None = None,
         ) -> None:
             captured.update(
                 hf_token=hf_token,
                 max_new_tokens=max_new_tokens,
                 temperature=temperature,
+                model_dir=model_dir,
             )
 
     monkeypatch.setattr(factory, "CodeGeneratorAssistantGateway", FakeCodeGenerator)
@@ -52,6 +54,7 @@ def test_local_backend_passes_model_settings(monkeypatch: Any) -> None:
             assistant_hf_token="hf_test",
             assistant_max_new_tokens=64,
             assistant_temperature=0.3,
+            assistant_model_dir="/models/qwen",
         )
     )
 
@@ -59,4 +62,9 @@ def test_local_backend_passes_model_settings(monkeypatch: Any) -> None:
     gateway, queue = assistant
     assert isinstance(gateway, FakeCodeGenerator)
     assert isinstance(queue, AsyncioAssistantQueue)
-    assert captured == {"hf_token": "hf_test", "max_new_tokens": 64, "temperature": 0.3}
+    assert captured == {
+        "hf_token": "hf_test",
+        "max_new_tokens": 64,
+        "temperature": 0.3,
+        "model_dir": "/models/qwen",
+    }
