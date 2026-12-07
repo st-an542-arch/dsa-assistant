@@ -92,7 +92,7 @@ class LocalModelAssistantGateway(AssistantGateway):
         base_model: str,
         lora_repo: str | None,
         hf_token: str | None = None,
-        max_new_tokens: int = 512,
+        max_new_tokens: int = 2048,
         temperature: float = 0.6,
         model_name: str = _LOCAL_MODEL,
     ) -> None:
@@ -210,7 +210,7 @@ class CodeGeneratorAssistantGateway(LocalModelAssistantGateway):
     def __init__(
         self,
         hf_token: str | None = None,
-        max_new_tokens: int = 512,
+        max_new_tokens: int = 2048,
         temperature: float = 0.6,
         model_dir: str | None = None,
     ) -> None:
